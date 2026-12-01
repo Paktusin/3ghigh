@@ -7,10 +7,11 @@
   "type": "commonjs",
   "scripts": {
     "test": "node --test \"src/*.test.js\"",
-    "build": "npm run prep && npm run image && npm run meta && npm run check",
+    "build": "npm run prep && npm run image && npm run meta && npm run check && npm run limits",
     "image": "node src/mkcyprus.js out/cyprus",
     "meta": "node src/mkmeta.js out/cyprus",
     "check": "node src/setcheck.js out/cyprus",
+    "limits": "node src/limits.js out/cyprus",
     "card": "tools/write_maps.sh cyprus",
     "probe": "tools/write_probe.sh",
     "xac": "node src/mkxac.js out/cyp/CY.xac.db",

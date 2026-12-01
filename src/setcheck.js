@@ -447,7 +447,7 @@ function checkGdb(root) {
            bad: levels.filter((l) => l.ok !== l.n).length };
 }
 
-module.exports = { check, checkTiles, checkLit, checkGdb };
+module.exports = { check, checkTiles, checkLit, checkGdb, findContainer };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

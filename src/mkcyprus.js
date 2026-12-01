@@ -48,6 +48,10 @@ function component(outDir, name, file, data, root, log) {
   const dir = path.join(outDir, 'pkgdb', name);
   fs.mkdirSync(dir, { recursive: true });
   const dst = path.join(dir, file);
+  // FLDB: время своей сборки в +0x08, как у завода (у каждого контейнера своё).
+  // CDM кэширует каталог в NOBSS по первым 0x20 байтам шапки и !dbinfo — без
+  // нового времени отдаёт каталог прошлой сборки (docs/firmware.md, «кэш каталогов»).
+  if (data.toString('latin1', 0x14, 0x18) === 'FLDB') data.writeUInt32LE(Math.floor(Date.now() / 1000), 0x08);
   fs.writeFileSync(dst, data);
   const srcDir = path.join(root, 'pkgdb', name);
   const cf = fs.existsSync(srcDir) && fs.readdirSync(srcDir).find((f) => f.endsWith('.conf'));

@@ -240,16 +240,18 @@ function buildAddr(pois, o, tpl, cap, slots) {
   for (const [w, sym] of dir.poiEntry) if (dpos.has(sym)) refOf.set(w.src, dpos.get(sym));
 
   const layers = [];
+  let idBase = 0x30000000;                            // id точки (0x215) — сквозной по всем слоям, как у завода
   for (const { li, Ni, g, plan, donors } of plans) {
     if (!g.length) {                                  // пустой слой: заголовок и пустой узел
       layers.push({ idx: li, nodeBlk: Ni, leaves: [], node: B.writeBlock(emptyLayer(li), Ni), pois: [] });
       continue;
     }
-    const r = T.build(g, donors, { plan, cap, refOf: (q) => refOf.get(q) || o.ref || [Ni + 1, 0], nodeBlk: Ni,
+    const r = T.build(g, donors, { plan, cap, idBase, refOf: (q) => refOf.get(q) || o.ref || [Ni + 1, 0], nodeBlk: Ni,
                                    layer: (lv) => ({ f4c: li, f41: g.length,
                                                      b: [Math.min(...lv.map((l) => l.blk)), 0],
                                                      plus: [Math.max(...lv.map((l) => l.blk)), 0] }) });
     const used = r.leaves.slice().sort((a, b) => a.blk - b.blk);
+    idBase += g.length;
     layers.push({ idx: li, nodeBlk: Ni, leaves: used, node: r.node.bytes, pois: g });
   }
   const N = layers[0].nodeBlk;

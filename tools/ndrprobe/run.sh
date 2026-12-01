@@ -92,6 +92,18 @@ for d in /HBpersistence/lvm /HBpersistence/lvm.checkpoints /HBpersistence/lvm/ch
 done
 mkdir -p "${OUT}/lvm_copy"
 cp -R /HBpersistence/lvm "${OUT}/lvm_copy/" 2>/dev/null
+# база сохраняемых значений и адресная книга (только копии, 13.11)
+mkdir -p "${OUT}/hbp_pst"
+for f in /HBpersistence/DataPST.db /HBpersistence/DataPST.copy /HBpersistence/sqlite.xml /HBpersistence/addressbook.* /HBpersistence/oadb.* ; do
+  [ -f "$f" ] && guard 15 "${OUT}/hbp_pst_copy.txt" cp "$f" "${OUT}/hbp_pst/"
+done
+
+# --- диск целиком (14.11): Jukebox не копирует на раздел медиа — проверка,
+#     жив ли сам диск. Ошибки devb-eide видны в syslog_full.txt ---
+guard 10 "${OUT}/dev_hd.txt" ls -l /dev/hd0 /dev/hd0t77 /dev/hd0t78 /dev/hd0t79
+pidin -p devb-eide-hbfpga > "${OUT}/pidin_eide.txt"    2>&1
+pidin -p srv-hddmgr > "${OUT}/pidin_hddmgr.txt"  2>&1
+guard 15 "${OUT}/df.txt" df -k
 
 # ---------- ГОТОВО объявляем ЗДЕСЬ, до любых обращений к /mnt/nav ----------
 sync

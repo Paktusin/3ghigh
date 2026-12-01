@@ -147,7 +147,12 @@ function tileBlob(roads = [], fmt = L0_FORMAT, area = null) {
     if (r.e9 !== e9) { pre.push(0xe0, r.e9); e9 = r.e9; attr = null; }
     const a = attrOf(r);
     const pts = r.pts || r.points.map(p => [p.x, p.y]);
-    for (const lb of r.labels || []) named.push([elems.length, lb, r.e9]);
+    // одна и та же подпись у элемента — один раз (у завода повторов нет)
+    const seen = new Set();
+    for (const lb of r.labels || []) {
+      const k = lb.hi + '|' + lb.f02 + '|' + lb.text;
+      if (!seen.has(k)) { seen.add(k); named.push([elems.length, lb, r.e9]); }
+    }
     roads[r.i].el = elems.length;                 // номер элемента — для таблиц ссылок
     elems.push(Buffer.concat([Buffer.from(pre), gm.encodeLine(pts, a === attr ? null : a, f)]));
     attr = a;
@@ -1363,6 +1368,11 @@ const LEVEL_BITS = [10, 6, 8, 6, 4, 6, 5, 4, 4, 3, 3, 2];
 // Заводской максимум элементов в тайле по уровням: каждый элемент — место в
 // куче NDL (5 МиБ, docs/firmware.md), тайл сверх него делится, как по байтам
 const LEVEL_ELS = [3723, 927, 1143, 1445, 1341, 1010, 1007, 1045, 1347, 1063, 1554, 952];
+// Заводской максимум секции строк подписей S2 (сырые байты) по уровням L0…L4 —
+// замер всех тайлов maps/ (13.11); у завода строки жмёт словарь кластера, у нас
+// словаря нет, поэтому тайл с длинным S2 делится мельче.
+const LEVEL_S2 = [5688, 3806, 4686, 1498, 1017];
+const s2Of = (b) => b.readUInt16BE(4) - b.readUInt16BE(2);
 
 function roadsToLevel(lines, opts = {}) {
   const lvNr = opts.level || 0;
@@ -1465,8 +1475,12 @@ function roadsToLevel(lines, opts = {}) {
           if (raw.length < 2) { bump(k); continue; }
           // выше L0 линии упрощаются, как площади: у завода детальность
           // уровня — его единица, точки OSM как есть раздувают тайлы L1–L4
-          const line = lvNr > 0 ? simplifyLine(raw, LINE_TOL, q => pc.keep && pc.keep.has(q[2])) : raw;
-          if (line.length === 2 && line[0][0] === line[1][0] && line[0][1] === line[1][1]) { bump(k); continue; }
+          // после упрощения соседями могут стать одинаковые точки (петля) — у
+          // завода отрезков нулевой длины почти нет; номера точек (ts) для
+          // таблиц ссылок берутся уже с очищенной линии
+          const line = (lvNr > 0 ? simplifyLine(raw, LINE_TOL, q => pc.keep && pc.keep.has(q[2])) : raw)
+            .filter((q, j, a) => j === 0 || q[0] !== a[j - 1][0] || q[1] !== a[j - 1][1]);
+          if (line.length < 2) { bump(k); continue; }
           for (let s = 0; s < line.length - 1; s += 0xfffe) {
             if (!byTile.has(k)) byTile.set(k, []);
             const part = line.slice(s, s + 0xffff);
@@ -1532,7 +1546,7 @@ function roadsToLevel(lines, opts = {}) {
       const place = (tx, ty, lw, lh) => {
         if (fail) return;
         const t = makeTile(tx, ty, lw, lh);
-        if (!t || (t.blob && t.blob.length <= cap && (attempt > 1 || t.blob.readUInt16BE(6) <= LEVEL_ELS[lvNr]))) { leaves.push(t || { tx, ty, lw, lh }); if (leaves.length > maxLeaves) fail = true; return; }
+        if (!t || (t.blob && t.blob.length <= cap && (attempt > 1 || (t.blob.readUInt16BE(6) <= LEVEL_ELS[lvNr] && s2Of(t.blob) <= (LEVEL_S2[lvNr] || MAX_BLOB))))) { leaves.push(t || { tx, ty, lw, lh }); if (leaves.length > maxLeaves) fail = true; return; }
         if (!lw && !lh) { fail = true; return; }
         if (lw > lh) { place(tx, ty, lw - 1, lh); place(tx + (1 << (lw - 1)), ty, lw - 1, lh); }
         else { place(tx, ty, lw, lh - 1); place(tx, ty + (1 << (lh - 1)), lw, lh - 1); }

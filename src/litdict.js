@@ -45,7 +45,7 @@ function dict(block) {
 // Раскрытие перечитывается заново — код может раскрываться в другие коды
 // (так устроен и сам декодер в прошивке), поэтому проход повторяется.
 function expand(codes, buf, limit, cap) {
-  const max = limit || 16;
+  const max = limit || 64;               // проходов с запасом: глубина словаря ≤ DEPTH_MAX
   // Словарь бывает с циклом (код раскрывается сам в себя через другой код),
   // поэтому рост ограничен: иначе развёртка уходит в бесконечность.
   const top = cap || Math.max(4096, buf.length * 64);
@@ -87,6 +87,10 @@ function freeCodes(texts) {
   return out;
 }
 
+// Глубина вложения кодов — не больше заводской: у завода ≤ 17 (выборка всей
+// Европы, docs/formats/lit.md), без потолка BPE давал у нас до 35.
+const DEPTH_MAX = 17;
+
 // Построение. Возвращает Map код -> Buffer с телом записи (байты тела могут
 // сами быть кодами). limit ограничивает число кодов сверху.
 function build(texts, limit) {
@@ -94,6 +98,8 @@ function build(texts, limit) {
   const max = Math.min(limit === undefined ? free.length : limit, free.length);
   const seqs = texts.map((t) => Array.from(t));
   const codes = new Map();
+  const depth = new Map();                  // код -> глубина; литерал — 0
+  const dep = (x) => depth.get(x) || 0;
   for (let n = 0; n < max; n++) {
     const cnt = new Map();
     for (const s of seqs)
@@ -102,9 +108,11 @@ function build(texts, limit) {
         cnt.set(k, (cnt.get(k) || 0) + 1);
       }
     let best = -1, bestN = 1;               // пара должна встречаться хотя бы дважды
-    for (const [k, v] of cnt) if (v > bestN) { bestN = v; best = k; }
+    for (const [k, v] of cnt)
+      if (v > bestN && 1 + Math.max(dep(k >> 8), dep(k & 0xff)) <= DEPTH_MAX) { bestN = v; best = k; }
     if (best < 0) break;
     const a = best >> 8, b = best & 0xff, code = free[n];
+    depth.set(code, 1 + Math.max(dep(a), dep(b)));
     codes.set(code, Buffer.from([a, b]));
     for (const s of seqs) {                 // заменить вхождения, без нахлёстов
       let w = 0;
@@ -137,7 +145,26 @@ function serialize(codes) {
   return Buffer.from(out);
 }
 
-module.exports = { dict, expand, freeCodes, build, serialize };
+// Глубина словаря: самая длинная цепочка «код в коде» (литерал — 0).
+function depthOf(codes) {
+  const memo = new Map();
+  const d = (c, seen) => {
+    if (!codes.has(c)) return 0;
+    if (memo.has(c)) return memo.get(c);
+    if (seen.has(c)) return Infinity;       // цикл
+    seen.add(c);
+    let m = 0;
+    for (const b of codes.get(c)) m = Math.max(m, d(b, seen));
+    seen.delete(c);
+    memo.set(c, m + 1);
+    return m + 1;
+  };
+  let top = 0;
+  for (const c of codes.keys()) top = Math.max(top, d(c, new Set()));
+  return top;
+}
+
+module.exports = { dict, expand, freeCodes, build, serialize, depthOf, DEPTH_MAX };
 
 if (require.main === module) {
   const lit = require('./lit');

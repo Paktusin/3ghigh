@@ -3,7 +3,10 @@
 ## Сборка образа: команды npm
 
 ```
-npm run build      собрать образ, манифесты и сверить (image + meta + check)
+npm run build      скачать свежий OSM и рельеф, собрать образ, манифесты и сверить
+                   (prep + image + meta + check + limits)
+npm run prep       входы out/cyp/: pbf с Geofabrik -> дороги, суша, площади; рельеф
+npm run limits     сверка образа с заводскими пределами памяти (таблица CLAUDE.md)
 npm run image      только сборка: out/cyprus, девять компонентов
 npm run meta       манифесты .pkg (переписывается под состав) и metainfo2.txt
 npm run check      сверка образа своими читателями
@@ -23,13 +26,20 @@ npm test           тесты разборщиков и сборщиков
 
 ## Подготовка входа: `out/cyp/*`
 
-Сборка образа читает готовые файлы из `out/cyp/` (в git их нет):
+`npm run prep` (`src/prep.js`, первый шаг `npm run build`) каждый раз качает
+свежее извлечение OSM и пересоздаёт входы (в git их нет):
 
 ```
-cyprus-latest.osm.pbf   извлечение OSM с Geofabrik (скачивается руками)
-roads.json              ответ Overpass (out geom) по дорогам Кипра
-places_geo.json         44 города с координатами (Nominatim)
-src/osm2geo.js    roads.json -> roads.geojson (npm run roads): линии, name/name:en/int_name
+cyprus-latest.osm.pbf   извлечение OSM с Geofabrik (europe/cyprus)
+roads.geojson           дороги из pbf, классы DEFAULT_CLASSES (src/osm2geo.js)
+land.json               суша (src/coast.js)
+areas.json              площади (src/osmareas.js)
+bands.json              ступени рельефа из тайлов Terrarium (src/dem.js)
+```
+
+```
+src/osm2geo.js    pbf (или ответ Overpass) -> roads.geojson (npm run roads): линии, name/name:en/int_name;
+                  до 12.11 дороги брались ответом Overpass roads.json (12 классов, 87 698 дорог)
 src/osmpbf.js     читатель .osm.pbf без зависимостей: узлы, пути, отношения (мультиполигоны)
 src/coast.js      суша из natural=coastline -> land.json
 src/osmareas.js   вода, леса, парки, застройка, промзоны, аэродромы, реки -> areas.json
@@ -166,6 +176,26 @@ node src/litenc.js 2000                    # обратный проход по 
 ```
 
 Результат проверяется перетаскиванием `.geojson` на geojson.io.
+
+### Эмулятор кода прошивки — `tools/emu/EmuProbe.java`
+
+Headless-скрипт Ghidra: исполняет функцию `MMI3GApplication` эмулятором p-code
+(SH4), внешние вызовы ловит заглушками. Запуск и состояние — в
+`docs/firmware.md`, «Эмуляция кода прошивки на Mac». Чужие проекты о MMI 3G,
+добавленные 01.12, — `docs/external.md`.
+
+* `tools/emu/EmuGdb.java` — открытие тома GDB и обход тайлов (кластер →
+  тайл → итератор элементов); 5-й аргумент — список ячеек `уровень:ячейка`.
+* `tools/emu/EmuXac.java` — открытие базы XAC и стартовый тайл на настоящем
+  коде DBM; файлы берутся из каталогов FLDB набора, журнал нав-ядра
+  печатается как в `sloginfo`.
+* `tools/emu/EmuLit.java` — открытие LIT (`lit_open`) и `CXacDb` из состояния
+  NDL; LIT собирается из томов `pkgdb/LIT*`.
+* `tools/emu/DecompAt.java` — создать функцию по адресу и декомпилировать.
+
+Запуск: `analyzeHeadless <проект> p -process MMI3GApplication -noanalysis
+-readOnly -scriptPath tools/emu -postScript <скрипт> <аргументы>`; проект
+Ghidra занят GUI — запускать на клоне (`cp -c -R`).
 
 ## Снятые инструменты
 
@@ -351,7 +381,9 @@ database -> /HBpersistence/navi/db
 
 База лежит в `/mnt/nav/db/pkgdb/`, как мы и считали; `SDS` — примонтированный
 образ, отсюда и формат ISO у этого компонента. В доводах драйвера диска стоит
-`decrypt=all`: расшифровку раздела делает FPGA, прозрачно для файловой системы.
+`decrypt=all`, но **у канала DVD** (`master=atapi`), а не у канала диска
+(`slave=ata`). Диск не шифрован: Linux проверил CRC обоих суперблоков QNX6
+(`docs/device.md`, «Восстановление съёмом диска»).
 
 ### Образец диагностического отчёта
 

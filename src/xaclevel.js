@@ -168,6 +168,10 @@ function chains(tl, sel, opt) {
       if (m >= 0) { keep.add(m); dp(i, m); dp(m, j); }
     };
     dp(0, pt.length - 1);
+    // кольцо (из узла в него же) — минимум три куска: у завода петель и
+    // параллельных векторов уровня 2 нет (0 на всю Европу)
+    const last = c.path.length - 1;
+    if (c.path[0] === c.path[last] && last >= 3) { keep.add(Math.round(last / 3)); keep.add(Math.round(2 * last / 3)); }
     const ks = [...keep].sort((a, b) => a - b);
     for (let k = 0; k + 1 < ks.length; k++) {
       for (let i = ks[k]; i < ks[k + 1]; i += maxHops) {
@@ -176,7 +180,21 @@ function chains(tl, sel, opt) {
       }
     }
   }
-  return pieces;
+  // параллельные: из кусков между одной парой узлов целым остаётся самый
+  // короткий, остальные делятся посередине (новый узел — свой у каждого)
+  const pair = (p) => { const a = p.path[0], b = p.path[p.path.length - 1]; return a < b ? a + ',' + b : b + ',' + a; };
+  const groups = new Map();
+  for (const p of pieces) { const k = pair(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  const res = [];
+  for (const g of groups.values()) {
+    g.sort((p, q) => p.path.length - q.path.length);
+    g.forEach((p, i) => {
+      if (i === 0 || p.path.length < 3) return res.push(p);
+      const m = p.path.length >> 1;
+      res.push({ path: p.path.slice(0, m + 1), es: p.es.slice(0, m) }, { path: p.path.slice(m), es: p.es.slice(m) });
+    });
+  }
+  return res;
 }
 
 // Уровень сети каждого ребра исходного графа: 4 — дорога уровня 0…1, 3 —
@@ -381,6 +399,14 @@ function model(tl, l1, opt) {
     vecs.push({ a: nodeOf(path[0]), b: nodeOf(path[path.length - 1]), idx, dir, len, time, els, corridor,
                 hops: es.length, frc: e0.frc });
   }
+  // как у завода: ни петель, ни двух векторов между одной парой узлов
+  const pairs = new Set();
+  for (const v of vecs) {
+    const k = Math.min(v.a, v.b) + ',' + Math.max(v.a, v.b);
+    if (v.a === v.b) throw new Error('уровень сети: петля в узле ' + v.a);
+    if (pairs.has(k)) throw new Error('уровень сети: параллельные векторы ' + k);
+    pairs.add(k);
+  }
   return { nodes, vecs, lost, ix };
 }
 
@@ -388,7 +414,10 @@ function model(tl, l1, opt) {
 // встречная — у конца. Один блок на тайл (у завода уровень 2 тайла — 1 блок
 // у 361 из 361 читаемых, `_2.xac`); не влезло — ошибка.
 function layout(m) {
-  const order = roads.splitNodes(m.nodes, m.nodes.map((_, i) => i), 48);
+  // у завода на уровне 2 не больше 42 под-блоков в блоке (медиана 15) и до 513
+  // записей в под-блоке — куски по ≤ 128 узлов дают ~32 под-блока
+  const order = roads.splitNodes(m.nodes, m.nodes.map((_, i) => i), 128);
+  if (order.length > 42) throw new Error('уровень: под-блоков ' + order.length + ' — у завода не больше 42');
   const pos = new Int32Array(m.nodes.length), sub = new Int32Array(m.nodes.length);
   const list = [];
   order.forEach((leaf, li) => leaf.forEach((n) => { pos[n] = list.length; sub[n] = li; list.push(n); }));

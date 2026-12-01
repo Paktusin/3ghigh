@@ -73,3 +73,10 @@ test('запись словаря: длина больше 15 уходит в о
   const parsed = D.dict(asBlock(long));
   assert.equal(parsed.codes.get(1).length, 20);
 });
+
+test('глубина словаря не выше заводской', () => {
+  const texts = [];
+  for (let i = 0; i < 40; i++) texts.push(T('X'.repeat(1 << 12)));
+  const codes = D.build(texts, 255);
+  assert.ok(D.depthOf(codes) <= D.DEPTH_MAX, 'глубина ' + D.depthOf(codes));
+});

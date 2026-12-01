@@ -297,6 +297,21 @@ function areaM2(idx, refs) {
   return Math.abs(a / 2);
 }
 
+// Категории, которых у завода на Крите, Мальте и в Люксембурге нет совсем (0 точек),
+// — не берём (решение пользователя 12.11: плотность втрое выше Крита). Автосервис и
+// кемпинг остаются — их просили (23.10).
+const DROP = new Set(['WOHNANLAGE',
+  'BEKLEIDUNG', 'ELEKTROMARKT', 'BAUMARKT', 'MÖBELMARKT', 'SPORTGESCHÄFT', 'BÜROARTIKEL',
+  'REISEBÜRO', 'CHEM. REINIGUNG', 'AUTOHÄNDLER', 'MOTORRADHÄNDLER',
+  'FIRMENFILIALE', 'BEHÖRDE', 'GEWERBEGEBIET', 'FRIEDHOF', 'STADION', 'FEUERWACHE',
+  'GERICHTSGEBÄUDE', 'GEFÄNGNIS']);
+for (const n of DROP) if (!P.CATEGORIES.includes(n)) throw new Error('DROP: нет категории ' + n);
+
+// Рамка острова (1e-7 градуса, как в osmpbf): в извлечении есть концы паромных
+// линий — Пирей, турецкий берег; у завода точки страны лежат в её пределах.
+const ISLAND = [322e6, 345e6, 3465e5, 3575e5];
+const onIsland = (lon, lat) => lon >= ISLAND[0] && lon <= ISLAND[2] && lat >= ISLAND[1] && lat <= ISLAND[3];
+
 // Сбор точек из извлечения. Узлы берутся как есть, линии — серединой.
 function collect(pbf) {
   const keys = new Set(MAP.map((m) => m[0]));
@@ -309,7 +324,7 @@ function collect(pbf) {
   const out = [];
   const add = (tags, lon, lat, m2) => {
     const c = classify(tags);
-    if (!c) return;
+    if (!c || DROP.has(c.category) || !onIsland(lon, lat)) return;
     if (c.category === 'PARKPLATZ' && !bigParking(tags, m2 || 0)) return;
     const name = nameOf(tags) || latinize(tags['addr:housename'] || '') || unnamed(tags, c.category);
     if (!name) return;
