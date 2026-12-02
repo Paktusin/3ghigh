@@ -317,6 +317,25 @@ Headless-скрипт Ghidra: исполняет функцию `MMI3GApplicatio
 -readOnly -scriptPath tools/emu -postScript <скрипт> <аргументы>`; проект
 Ghidra занят GUI — запускать на клоне (`cp -c -R`).
 
+### Дизассемблер без Ghidra — `tools/sh4/sh4.py` (02.12)
+
+Для участков, где Ghidra не создала функцию (NDL `Loader.cpp`, `checkNoBss`,
+`sys_get_nobss_area`, восстановление LIT). capstone через `uv` (Python в PATH
+на Windows нет):
+
+```
+uv run --with capstone python -I tools/sh4/sh4.py dis 08236550 0x200   # дизассемблер, строки пула
+uv run --with capstone python -I tools/sh4/sh4.py start 0823670c       # кандидаты начала функции
+uv run --with capstone python -I tools/sh4/sh4.py ptr 09425e60          # где лежит указатель на строку
+uv run --with capstone python -I tools/sh4/sh4.py ref 0823670c          # какая mov.l грузит этот слот пула
+uv run --with capstone python -I tools/sh4/sh4.py imm16 06d4            # все mov.w с константой (смещения полей)
+```
+
+Порядок «строка → кто её грузит»: `ptr <адрес строки>` даёт слот пула, `ref
+<слот>` — инструкцию, `start <инструкция>` — начало функции. Литеральный пул
+внутри кода печатается как `.word`. Файл не называть `dis.py` — перекроет модуль
+`dis`, и capstone не загрузится.
+
 ## Снятые инструменты
 
 Их путь пройден, и то, что они умели, умеют нынешние. Код остаётся в истории
