@@ -1,11 +1,18 @@
 #!/bin/ksh
-# Проба временных каталогов в ОЗУ: /tmp, /dev/shmem, /var, /hbsystem.
+# Проба состояния MMI вне SSD: флеш (/HBpersistence, /mnt/efs-persist,
+# /mnt/persistence, /mnt/hmisql), NOBSS (/dev/nvram/*) и временное в ОЗУ
+# (/tmp, /dev/shmem, /var, /hbsystem).
 # Только чтение: списки и копии на карту, на машине ничего не пишется,
-# своих процессов и служб не запускается (кроме showScreen для экрана).
+# своих процессов и служб не запускается (кроме showScreen для экрана;
+# он копируется в /tmp — поэтому сам попадает и в копию /tmp).
 # Каждый запуск — свой каталог var/tmpprobe/run_N, прошлые не затираются.
 # На машине нет grep и sed. Чтения, которые могут заблокироваться, — под guard.
 
 SDPATH="${1:-${0%/*}}"
+# Трасса в корень карты: 02.12 на карте остался .started, а var/ и .done
+# пропали при показанном «готово» — видеть, какие шаги прошли и куда писали.
+exec 2>>"${SDPATH}/.trace"
+set -x
 mkdir -p "${SDPATH}/var/tmpprobe"
 n=1
 while [ -d "${SDPATH}/var/tmpprobe/run_$n" ] ; do n=$((n+1)) ; done
@@ -13,6 +20,8 @@ OUT="${SDPATH}/var/tmpprobe/run_$n"
 mkdir -p "${OUT}"
 echo started > "${SDPATH}/.started"
 rm -f "${SDPATH}/.done"
+{ echo "== SDPATH=$SDPATH OUT=$OUT pwd=$(pwd)"; ls -la "${SDPATH}" "${SDPATH}/var/tmpprobe"; mount; } >> "${SDPATH}/.trace" 2>&1
+sync
 
 [ -f "${SDPATH}/bin/showScreen" ] && {
   cp "${SDPATH}/bin/showScreen" /tmp/showScreen 2>/dev/null
@@ -44,37 +53,41 @@ pidin -p MMI3GApplication fds > "${OUT}/fds_mmi3gapp.txt" 2>&1
 guard 15 "${OUT}/df.txt" df -k
 sync
 
-# ---------- списки: сначала размеры, чтобы понять, что вообще там лежит ----------
+# ---------- постоянное состояние вне SSD — главное, первым ----------
+# Что переживает снос раздела навигации и замену диска: флеш /HBpersistence
+# (navi/nobss/AUDIMMI3G.swap, lvm, DataPST.db, syslog, core), /mnt/efs-persist,
+# /mnt/persistence (core от dumper), /mnt/hmisql и NOBSS /dev/nvram/* — там же
+# кэш каталогов контейнеров CDM (docs/firmware.md, «CDM: кэш каталогов…»).
 # (tr, sed, grep, dd, head на машине нет — имена каталогов парами)
+for p in hbp:/HBpersistence efspersist:/mnt/efs-persist persistence:/mnt/persistence hmisql:/mnt/hmisql ; do
+  nm=${p%%:*}; d=${p#*:}
+  guard 30 "${OUT}/ls_${nm}.txt" ls -laR "$d"
+  guard 30 "${OUT}/du_${nm}.txt" du -k "$d"
+  mkdir -p "${OUT}/copy_${nm}"
+  guard 300 "${OUT}/copy_${nm}.log" cp -R "$d/." "${OUT}/copy_${nm}/"
+done
+# NOBSS — устройства, а не файлы: побайтно через cat, каждое под сторожем
+guard 15 "${OUT}/ls_dev_nvram.txt" ls -la /dev/nvram
+mkdir -p "${OUT}/nvram"
+for f in /dev/nvram/* ; do
+  [ -e "$f" ] || continue
+  b=${f##*/}
+  guard 120 "${OUT}/nvram/$b.log" ksh -c "cat '$f' > '${OUT}/nvram/$b.bin'"
+done
+
+# ---------- временное в ОЗУ: сначала размеры, потом копии ----------
 for p in tmp:/tmp shmem:/dev/shmem var:/var hbsystem:/hbsystem ; do
   nm=${p%%:*}; d=${p#*:}
   guard 20 "${OUT}/ls_${nm}.txt" ls -laR "$d"
   guard 20 "${OUT}/du_${nm}.txt" du -k "$d"
 done
 
-# ---------- копии файлов из ОЗУ ----------
 # /dev/shmem — объекты общей памяти; копия читает их содержимое как файлы.
 for p in tmp:/tmp shmem:/dev/shmem var:/var ; do
   nm=${p%%:*}; d=${p#*:}
   mkdir -p "${OUT}/copy_${nm}"
   guard 60 "${OUT}/copy_${nm}.log" cp -R "$d/." "${OUT}/copy_${nm}/"
 done
-
-# ---------- память процесса ndr ----------
-# Штатный /usr/sbin/dumper (QNX 6.3 SP2): «-p pid — Dump specific process, then
-# exit». Пишет ELF core со всеми сегментами и их адресами — открывается в Ghidra
-# рядом с out/ifs/41/.../usr/bin/ndr (прошивка на машине та же, что в fw/).
-# Ожидание (не проверено на машине): процесс на время записи придерживается
-# через /proc и продолжает работу. Под сторожем 180 с.
-NDRPID=`pidin -p ndr arg 2>/dev/null | while read a b ; do case "$a" in [0-9]*) echo "$a" ; break ;; esac ; done`
-echo "ndr pid: '${NDRPID}'" > "${OUT}/ndr_pid.txt"
-pidin -p ndr mmap > "${OUT}/ndr_mmap.txt" 2>&1
-if [ -n "${NDRPID}" ] ; then
-  mkdir -p "${OUT}/ndr_core"
-  guard 180 "${OUT}/ndr_core.log" /usr/sbin/dumper -v -p "${NDRPID}" -d "${OUT}/ndr_core"
-  # жив ли ndr после снимка
-  pidin -p ndr > "${OUT}/ndr_after.txt" 2>&1
-fi
 # /hbsystem — виртуальные файлы служб; на заклиненной машине чтение блокируется,
 # поэтому копируем только мелкие известные узлы, каждый под своим сторожем.
 mkdir -p "${OUT}/hbsystem_navi"
@@ -86,6 +99,8 @@ done
 sync
 echo done > "${SDPATH}/.done"
 rm -f "${SDPATH}/.started"
+{ echo "== done"; ls -la "${SDPATH}" "${OUT}"; } >> "${SDPATH}/.trace" 2>&1
+sync
 [ -n "$SHOWPID" ] && kill $SHOWPID 2>/dev/null
 sleep 1
 [ -x /tmp/showScreen ] && [ -f "${SDPATH}/lib/done.png" ] && /tmp/showScreen "${SDPATH}/lib/done.png" &

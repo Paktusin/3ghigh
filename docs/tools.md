@@ -199,27 +199,33 @@ analyzeHeadless.bat <repo>/fw/ghidra p -import <repo>/out/ndr/MMI3GApplication -
 
 ### Проба временных каталогов (`tools/tmpprobe`)
 
-Снимок того, что лежит в ОЗУ головного устройства, плюс память процесса
-`ndr`. Только чтение; результат — `var/tmpprobe/run_N/` на карте, каждый
-запуск в свой каталог.
+Снимок состояния MMI **вне SSD** — того, что переживает снос раздела и замену
+диска и с чего навигация начинает работу (догадка о кэше каталогов CDM в
+NOBSS — `docs/firmware.md`, «CDM: кэш каталогов…»), плюс временное в ОЗУ.
+Запускать на машине без навигации: NOBSS форматируется только при смене
+прошивки (там же, «Когда NOBSS форматируется»). Только чтение; результат —
+`var/tmpprobe/run_N/` на карте, каждый запуск в свой каталог.
 
 | что | как |
 |---|---|
-| журнал, процессы, память процессов | `sloginfo`, `pidin`, `pidin arg`, `pidin mem`, `fds` ndr и MMI3GApplication, `df -k` |
-| `/tmp`, `/dev/shmem`, `/var`, `/hbsystem` | `ls -laR` и `du -k`, каждый под сторожем 20 с |
-| копии `/tmp`, `/dev/shmem`, `/var` | `cp -R` под сторожем 60 с; `/hbsystem` — только `multicore/navi/{dbglvl,0,g,p}` |
-| память `ndr` | `pidin -p ndr mmap` и ELF core штатным `/usr/sbin/dumper -v -p <pid>` под сторожем 180 с; затем `pidin -p ndr` — жив ли |
+| журнал, процессы | `sloginfo`, `pidin`, `pidin arg`, `pidin mem`, `fds` ndr и MMI3GApplication, `df -k` |
+| флеш: `/HBpersistence`, `/mnt/efs-persist`, `/mnt/persistence`, `/mnt/hmisql` | `ls -laR` и `du -k` (сторож 30 с), копия `cp -R` (сторож 300 с) |
+| NOBSS `/dev/nvram/*` (`navi`, 32,5 МБ) | побайтно `cat` в `nvram/<имя>.bin`, сторож 120 с; `.ctl` не читается |
+| `/tmp`, `/dev/shmem`, `/var`, `/hbsystem` | `ls -laR` и `du -k` (20 с), копии `/tmp`, `/dev/shmem`, `/var` (60 с); `/hbsystem` — только `multicore/navi/{dbglvl,0,g,p}` |
 | `/mnt/nav` | после `.done`, под сторожем 8 с: `mount`, `ls -laR /mnt/nav` |
+
+Снимок памяти `ndr` через `dumper -p` из пробы убран (02.12): висит не `ndr`,
+а `NDL Initialisation` в `MMI3GApplication`, а запуск `dumper` — лишний
+риск.
+
+Трасса `.trace` в корне карты (02.12): `set -x` всего скрипта, путь карты,
+`ls` карты и каталога результатов, `mount` — в начале и после «готово», с
+`sync`. Добавлена после пустого первого запуска (`docs/device.md`, «Слепок
+состояния вне SSD»).
 
 Сторож `guard` в этой пробе ждёт ровно столько, сколько идёт команда (у
 `ndrprobe` — не меньше 2 с на вызов), и пишет `__ЗАВИСЛО после Nс__` только
 если команда ещё жива.
-
-`dumper -p` — по справке бинаря «Dump specific process, then exit»; что
-процесс после снимка продолжает работать — **ожидание по документации QNX, на
-машине не проверено**, для этого и `ndr_after.txt`. Core открывается в Ghidra
-вместе с `out/ifs/41/mnt/ifs-root/usr/bin/ndr` (прошивка на машине та же, что в
-`fw/`).
 
 На машине нет `grep`, `sed`, `tr`, `dd`, `head`, `cut`, `awk`, `find`
 (проверено по распакованному `ifs-root`); есть `ls`, `cp`, `cat`, `du`,
@@ -230,7 +236,11 @@ analyzeHeadless.bat <repo>/fw/ghidra p -import <repo>/out/ndr/MMI3GApplication -
 Скрипт сохраняет прошлые `var/tmpprobe` в `logs/`, проверяет, что в `run.sh`
 и `entry.sh` нет CR, шифрует `copie_scr.sh` через
 `MMI3G-Toolkit-main/builder/encoder.py`, сверяет обратной расшифровкой
-побайтно и извлекает карту. Сам `.ps1` хранится в UTF-8 с BOM — без него
+побайтно и сбрасывает кэш (`Write-VolumeCache`). Карту программно не
+извлекает: 02.12.2026 после `Eject` через Shell том остался с размером 0, а
+переподключить его без прав администратора нельзя (`Add-PartitionAccessPath`
+→ отказ CIM) — карту пришлось форматировать. Вынимать — «Безопасным
+извлечением». Сам `.ps1` хранится в UTF-8 с BOM — без него
 PowerShell 5.1 ломает кириллицу.
 
 **Концы строк.** В git на Windows включён `core.autocrlf=true`, и до 02.12.2026

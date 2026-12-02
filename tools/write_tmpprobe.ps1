@@ -56,8 +56,9 @@ Remove-Item $chk
 if (-not $same) { throw 'copie_scr.sh не расшифровывается в entry.sh' }
 Write-Host "проба записана на $V; набор карт на месте: $(Test-Path "$V\pkgdb")"
 
-# 5. извлечь
-try {
-  (New-Object -ComObject Shell.Application).Namespace(17).ParseName($V).InvokeVerb('Eject')
-  Write-Host 'карта извлечена'
-} catch { Write-Host 'извлеките карту вручную' }
+# 5. сбросить кэш на карту. Программно не извлекаем: 02.12.2026 после Eject
+#    из Shell том остался с размером 0 до переподключения, вернуть — только
+#    с правами администратора. Карту вынимать руками («Безопасное извлечение»).
+try { Write-VolumeCache -DriveLetter $V.TrimEnd(':') -ErrorAction Stop; Write-Host 'кэш сброшен на карту' }
+catch { Write-Host 'кэш не сброшен (нужны права?) — извлекайте через «Безопасное извлечение»' }
+Write-Host 'выньте карту через «Безопасное извлечение устройства»'
