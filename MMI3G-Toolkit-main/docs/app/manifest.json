@@ -1,0 +1,1456 @@
+{
+    "generated": "2026-12-01",
+    "branch": "main",
+    "raw_url_base": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/",
+    "core_files": {
+        "copie_scr_plain_sh": "core/copie_scr_plain.sh",
+        "uninstall_sh": "core/uninstall.sh",
+        "platform_sh": "core/platform.sh",
+        "showScreen": "core/bin/showScreen",
+        "mmi_splash": "core/bin/mmi_splash",
+        "lib_running_png": "core/lib/running.png",
+        "lib_done_png": "core/lib/done.png",
+        "lib_failed_png": "core/lib/failed.png",
+        "lib_running_bin": "core/lib/running.bin",
+        "lib_done_bin": "core/lib/done.bin",
+        "lib_failed_bin": "core/lib/failed.bin",
+        "lib_gem_enabled_png": "core/lib/gem_enabled.png",
+        "lib_gem_disabled_png": "core/lib/gem_disabled.png"
+    },
+    "modules": {
+        "can-diag": {
+            "status": "alpha",
+            "description": "An experiment to reach other control units through the navigation process (NDR). Its premise did not hold: neither that process nor the IOC has a diagnostic tester, and on the MMI 3G+ the IOC does not use CAN. Do not run it; the script stops unless the card carries can-diag-run-anyway.",
+            "standalone": true,
+            "run_script": "can_diag.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/CanDiag",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "bin/ndr_probe",
+                    "size": 66264
+                },
+                {
+                    "path": "bin/uds_send",
+                    "size": 66268
+                },
+                {
+                    "path": "module.json",
+                    "size": 1432
+                },
+                {
+                    "path": "scripts/can_diag.sh",
+                    "size": 6342
+                },
+                {
+                    "path": "scripts/grab_binaries.sh",
+                    "size": 2625
+                },
+                {
+                    "path": "scripts/read_dtc.sh",
+                    "size": 1031
+                },
+                {
+                    "path": "scripts/read_live_data.sh",
+                    "size": 4043
+                },
+                {
+                    "path": "scripts/read_module_info.sh",
+                    "size": 956
+                },
+                {
+                    "path": "scripts/scan_modules.sh",
+                    "size": 1688
+                }
+            ]
+        },
+        "can-scanner": {
+            "status": "ready",
+            "description": "GEM screens that sweep per 3 address ranges, plus shared-memory and syslog dumps to the card. per 3 holds the IOC's own values (coding, device list, battery voltage, fibre temperature), not CAN traffic, so it will not find RPM, boost or coolant.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/Scanner",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/ScannerEngine1.esd",
+                    "size": 1309
+                },
+                {
+                    "path": "engdefs/ScannerEngine2.esd",
+                    "size": 1284
+                },
+                {
+                    "path": "engdefs/ScannerGPS.esd",
+                    "size": 1162
+                },
+                {
+                    "path": "engdefs/ScannerGaps1.esd",
+                    "size": 2294
+                },
+                {
+                    "path": "engdefs/ScannerGaps2.esd",
+                    "size": 1194
+                },
+                {
+                    "path": "engdefs/ScannerMixed.esd",
+                    "size": 1272
+                },
+                {
+                    "path": "engdefs/ScannerPer3Engine.esd",
+                    "size": 1264
+                },
+                {
+                    "path": "engdefs/ScannerPer3Low.esd",
+                    "size": 1289
+                },
+                {
+                    "path": "engdefs/ScannerPer3Mid1.esd",
+                    "size": 1245
+                },
+                {
+                    "path": "engdefs/ScannerStrings.esd",
+                    "size": 1168
+                },
+                {
+                    "path": "module.json",
+                    "size": 1422
+                },
+                {
+                    "path": "scripts/scan_log.sh",
+                    "size": 3637
+                },
+                {
+                    "path": "scripts/scan_shmem.sh",
+                    "size": 2703
+                },
+                {
+                    "path": "scripts/scanner_install.sh",
+                    "size": 5975
+                }
+            ]
+        },
+        "diag-tool": {
+            "status": "alpha",
+            "description": "UDS diagnostic scanner for VAG modules — simulated transport + full UDS client (alpha). Live mode requires external VAG-COM interface (VCDS HEX, VNCI 6154a). Installed as a Java JAR artifact; no GEM screens.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": "diag-tool.jar",
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/DiagTool",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "diag-tool.jar",
+                    "size": 23061
+                },
+                {
+                    "path": "module.json",
+                    "size": 1021
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/DiagApp.java",
+                    "size": 9148
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/scanner/ModuleScanner.java",
+                    "size": 6786
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/scanner/VAGModules.java",
+                    "size": 4714
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/transport/SimulatedTransport.java",
+                    "size": 8742
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/transport/TransportLayer.java",
+                    "size": 1979
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/uds/DiagException.java",
+                    "size": 874
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/uds/UDSClient.java",
+                    "size": 13095
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/uds/UDSConstants.java",
+                    "size": 10165
+                },
+                {
+                    "path": "src/de/audi/mmi3g/diag/uds/UDSMessage.java",
+                    "size": 4859
+                }
+            ]
+        },
+        "game-loader": {
+            "status": "ready",
+            "description": "Java game launcher for MMI3G — run games from SD card on the J9 JVM. Use SD slot 2 as your game library!",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/game-loader",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/GamesMenu.esd",
+                    "size": 525
+                },
+                {
+                    "path": "games/adventure/QuattroQuest.java",
+                    "size": 7641
+                },
+                {
+                    "path": "games/adventure/game.jar",
+                    "size": 3993
+                },
+                {
+                    "path": "games/adventure/game.manifest",
+                    "size": 64
+                },
+                {
+                    "path": "games/benchmark/game.jar",
+                    "size": 1644
+                },
+                {
+                    "path": "games/benchmark/game.manifest",
+                    "size": 89
+                },
+                {
+                    "path": "games/fortune/game.jar",
+                    "size": 1785
+                },
+                {
+                    "path": "games/fortune/game.manifest",
+                    "size": 80
+                },
+                {
+                    "path": "games/snake/Snake.java",
+                    "size": 6006
+                },
+                {
+                    "path": "games/snake/game.jar",
+                    "size": 2625
+                },
+                {
+                    "path": "games/snake/game.manifest",
+                    "size": 45
+                },
+                {
+                    "path": "module.json",
+                    "size": 1374
+                },
+                {
+                    "path": "scripts/game_install.sh",
+                    "size": 4520
+                },
+                {
+                    "path": "scripts/game_loader.sh",
+                    "size": 5586
+                },
+                {
+                    "path": "scripts/launch_game.sh",
+                    "size": 2589
+                }
+            ]
+        },
+        "gauges-dashboard": {
+            "status": "ready",
+            "description": "Live vehicle telemetry dashboard - battery voltage, GPS status, system info with data logging to SD card",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/Gauges",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/GaugesDashboard.esd",
+                    "size": 1074
+                },
+                {
+                    "path": "engdefs/GaugesNetwork.esd",
+                    "size": 832
+                },
+                {
+                    "path": "engdefs/GaugesSystem.esd",
+                    "size": 969
+                },
+                {
+                    "path": "module.json",
+                    "size": 1029
+                },
+                {
+                    "path": "scripts/diskinfo.sh",
+                    "size": 2318
+                },
+                {
+                    "path": "scripts/dnscheck.sh",
+                    "size": 304
+                },
+                {
+                    "path": "scripts/fullreport.sh",
+                    "size": 3308
+                },
+                {
+                    "path": "scripts/ifconfig.sh",
+                    "size": 96
+                },
+                {
+                    "path": "scripts/netstatus.sh",
+                    "size": 2417
+                },
+                {
+                    "path": "scripts/proclist.sh",
+                    "size": 2099
+                },
+                {
+                    "path": "scripts/routetable.sh",
+                    "size": 95
+                },
+                {
+                    "path": "scripts/snapshot.sh",
+                    "size": 3429
+                },
+                {
+                    "path": "scripts/syslog.sh",
+                    "size": 2078
+                }
+            ]
+        },
+        "gem-activator": {
+            "status": "ready",
+            "description": "Enable/disable the Green Engineering Menu from SD card — creates /HBpersistence/DBGModeActive. No VCDS needed!",
+            "standalone": true,
+            "run_script": "gem_enable.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/GEM",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/ToolkitDiag.esd",
+                    "size": 1046
+                },
+                {
+                    "path": "engdefs/ToolkitMain.esd",
+                    "size": 1425
+                },
+                {
+                    "path": "engdefs/ToolkitSWDL.esd",
+                    "size": 1052
+                },
+                {
+                    "path": "module.json",
+                    "size": 1115
+                },
+                {
+                    "path": "scripts/gem_disable.sh",
+                    "size": 893
+                },
+                {
+                    "path": "scripts/gem_enable.sh",
+                    "size": 3402
+                },
+                {
+                    "path": "scripts/gem_status.sh",
+                    "size": 1413
+                }
+            ]
+        },
+        "gemmi-dump": {
+            "status": "ready",
+            "description": "Extract GEMMI (Google Earth) binaries and config from HDD for offline analysis — needed for auth bypass patching",
+            "standalone": true,
+            "run_script": "gemmi_dump.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/GEMMIDump",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 624
+                },
+                {
+                    "path": "scripts/gemmi_dump.sh",
+                    "size": 3272
+                }
+            ]
+        },
+        "google-earth": {
+            "status": "tested",
+            "description": "Google Earth satellite imagery restoration — CONFIRMED WORKING. On-car proxy serves dbRoot + auth locally, forwards tiles to kh.google.com via plain HTTP. No PC required.",
+            "standalone": true,
+            "run_script": "ge_deploy.sh",
+            "artifact": null,
+            "payload_dirs": [
+                {
+                    "source": "payload",
+                    "target": "gemmi"
+                }
+            ],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/GoogleEarth",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 2265
+                },
+                {
+                    "path": "payload/auth_resp1.bin",
+                    "size": 16
+                },
+                {
+                    "path": "payload/auth_resp2.bin",
+                    "size": 136
+                },
+                {
+                    "path": "payload/dbRoot_custom.bin",
+                    "size": 16959
+                },
+                {
+                    "path": "payload/ge_settings.dat",
+                    "size": 1141
+                },
+                {
+                    "path": "payload/gemmi_control.sh",
+                    "size": 1220
+                },
+                {
+                    "path": "payload/gemmi_proxy",
+                    "size": 66328
+                },
+                {
+                    "path": "payload/gemmi_proxy_v6",
+                    "size": 131904
+                },
+                {
+                    "path": "payload/gemmi_proxy_v7",
+                    "size": 131916
+                },
+                {
+                    "path": "payload/gemmi_server.sh",
+                    "size": 2310
+                },
+                {
+                    "path": "payload/models/audisvcursor.png",
+                    "size": 4107
+                },
+                {
+                    "path": "payload/models/audisvinfocursor.png",
+                    "size": 5168
+                },
+                {
+                    "path": "payload/models/audisvjumpcursor.png",
+                    "size": 3105
+                },
+                {
+                    "path": "payload/models/streetviewguy.png",
+                    "size": 816
+                },
+                {
+                    "path": "payload/run_gemmi.sh",
+                    "size": 4140
+                },
+                {
+                    "path": "scripts/ge_deploy.sh",
+                    "size": 7493
+                },
+                {
+                    "path": "scripts/ge_deploy_oncar.sh",
+                    "size": 116
+                },
+                {
+                    "path": "scripts/ge_deploy_v6.sh",
+                    "size": 7949
+                },
+                {
+                    "path": "scripts/ge_probe.sh",
+                    "size": 13021
+                },
+                {
+                    "path": "scripts/ge_restore.sh",
+                    "size": 2437
+                }
+            ]
+        },
+        "google-earth-gemmi-wrappers": {
+            "status": "alpha",
+            "description": "Install legacy /scripts/GEMMI control-script wrappers so the OEM GoogleEarth GEM screen can call the donor GEMMI runtime already deployed under /mnt/nav/gemmi/.",
+            "standalone": true,
+            "run_script": "gemmi_wrapper_install.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/GEMMI",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 923
+                },
+                {
+                    "path": "scripts/activateGEMMI.sh",
+                    "size": 447
+                },
+                {
+                    "path": "scripts/deactivateGEMMI.sh",
+                    "size": 404
+                },
+                {
+                    "path": "scripts/deleteCacheGEMMI.sh",
+                    "size": 195
+                },
+                {
+                    "path": "scripts/gemmi_wrapper_install.sh",
+                    "size": 1354
+                },
+                {
+                    "path": "scripts/getCacheStatus.sh",
+                    "size": 331
+                },
+                {
+                    "path": "scripts/getInfoGEMMI.sh",
+                    "size": 628
+                },
+                {
+                    "path": "scripts/restartGEMMI.sh",
+                    "size": 549
+                },
+                {
+                    "path": "scripts/shutdownGEMMI.sh",
+                    "size": 216
+                },
+                {
+                    "path": "scripts/startGEMMI.sh",
+                    "size": 582
+                }
+            ]
+        },
+        "google-earth-p0824-deploy": {
+            "status": "alpha",
+            "description": "Deploy the bundled EU VW P0824 GEMMI donor payload to /mnt/nav/gemmi with on-car backup and minimal drivers.ini auth-bypass patching. SD-card only; does not modify lsd.jxe or firmware.",
+            "standalone": true,
+            "run_script": "ge_p0824_deploy.sh",
+            "artifact": null,
+            "payload_dirs": [
+                {
+                    "source": "gemmi",
+                    "target": "gemmi"
+                }
+            ],
+            "release_zip": {
+                "url": "https://github.com/dspl1236/MMI3G-Toolkit/releases/download/v1.0-gemmi-p0824/gemmi_p0824_eu_vw.zip",
+                "web_url": "https://dspl1236.github.io/MMI3G-Toolkit/payloads/gemmi_p0824_eu_vw.zip",
+                "target": "gemmi",
+                "size": 9823685
+            },
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": "https://github.com/dspl1236/MMI3G-Toolkit/releases/download/v1.0-gemmi-p0824/gemmi_p0824_eu_vw.zip",
+            "script_dir": "/scripts/GoogleEarth",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "BINARIES.md",
+                    "size": 938
+                },
+                {
+                    "path": "gemmi/debug_gemmi.sh",
+                    "size": 152
+                },
+                {
+                    "path": "gemmi/debug_memcpu.sh",
+                    "size": 269
+                },
+                {
+                    "path": "gemmi/drivers.cfg",
+                    "size": 1119
+                },
+                {
+                    "path": "gemmi/pg.sh",
+                    "size": 410
+                },
+                {
+                    "path": "gemmi/run_gemmi.sh",
+                    "size": 4155
+                },
+                {
+                    "path": "module.json",
+                    "size": 1621
+                },
+                {
+                    "path": "scripts/ge_p0824_deploy.sh",
+                    "size": 5962
+                }
+            ]
+        },
+        "google-earth-p0824-restore": {
+            "status": "alpha",
+            "description": "Restore /mnt/nav/gemmi to the pre-deploy state saved by google-earth-p0824-deploy. SD-card only; does not touch firmware.",
+            "standalone": true,
+            "run_script": "ge_p0824_restore.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/GoogleEarth",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 925
+                },
+                {
+                    "path": "scripts/ge_p0824_restore.sh",
+                    "size": 2302
+                }
+            ]
+        },
+        "jvm-extract": {
+            "status": "ready",
+            "description": "Extract J9 JVM runtime, UI framework JARs, and application config for offline reverse engineering — the first step toward custom MMI menu entries",
+            "standalone": true,
+            "run_script": "jvm_extract.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/jvm-extract",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 1975
+                },
+                {
+                    "path": "scripts/jvm_extract.sh",
+                    "size": 15299
+                }
+            ]
+        },
+        "long-coding": {
+            "status": "alpha",
+            "description": "Display current long-coding / adaptation values for each configurable MMI feature. Read-only display module — for safe editing use VCDS or ODIS.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/long-coding",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/CodingBusRouting.esd",
+                    "size": 1718
+                },
+                {
+                    "path": "engdefs/CodingCarConfig.esd",
+                    "size": 1920
+                },
+                {
+                    "path": "engdefs/CodingMain.esd",
+                    "size": 1498
+                },
+                {
+                    "path": "module.json",
+                    "size": 1353
+                },
+                {
+                    "path": "scripts/coding_changelog.sh",
+                    "size": 3212
+                },
+                {
+                    "path": "scripts/coding_dump.sh",
+                    "size": 7827
+                },
+                {
+                    "path": "scripts/coding_install.sh",
+                    "size": 4602
+                }
+            ]
+        },
+        "lte-setup": {
+            "status": "deprecated",
+            "description": "[DEPRECATED — use the 'usb-net' module] LTE mobile data via USB Ethernet. Superseded by usb-net, which ships the universal ASIX driver (incl. AX88772B/C) and an 'lte' mode that does the same DLinkReplacesPPP + DNS setup. The old AX88772B/D override scripts never worked on io-net and have been removed.",
+            "standalone": true,
+            "run_script": "lte_setup.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/LTE",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 1516
+                },
+                {
+                    "path": "scripts/lte_restore.sh",
+                    "size": 4599
+                },
+                {
+                    "path": "scripts/lte_setup.sh",
+                    "size": 12293
+                },
+                {
+                    "path": "scripts/lte_static.sh",
+                    "size": 2590
+                },
+                {
+                    "path": "scripts/lte_status.sh",
+                    "size": 4443
+                }
+            ]
+        },
+        "mmi-dtc-checker": {
+            "status": "tested",
+            "description": "The MMI's own fault memory in one GEM screen: view its faults (20 rows) and clear them. It does not read other control units; use a scan tool for those.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/mmi-dtc-checker",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "README.md",
+                    "size": 2612
+                },
+                {
+                    "path": "engdefs/ToolkitDTC.esd",
+                    "size": 1913
+                },
+                {
+                    "path": "module.json",
+                    "size": 689
+                }
+            ]
+        },
+        "nav-unblocker": {
+            "status": "ready",
+            "description": "Bypass navigation database activation check - uses DrGER2's improved manage_cd.sh patch method (Keldo's discovery)",
+            "standalone": true,
+            "run_script": "nav_unblocker.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/NavUnblocker",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 1114
+                },
+                {
+                    "path": "scripts/nav_restore.sh",
+                    "size": 4668
+                },
+                {
+                    "path": "scripts/nav_status.sh",
+                    "size": 4778
+                },
+                {
+                    "path": "scripts/nav_unblocker.sh",
+                    "size": 8024
+                }
+            ]
+        },
+        "per3-reader": {
+            "status": "alpha",
+            "description": "Read per3 / DSI persistence values from shell scripts. Installs a small Java hook into the DSITracer.jar slot on /mnt/efs-system/lsd/, replacing Harman's tracer (598,809 bytes on K0942_3; the installer keeps it as DSITracer.jar.bak and on the card, and the per3-reader-restore card puts it back). After a reboot the hook registers a DSI persistence listener and answers reads through request files on the SD card. Alpha: checked offline and in the emulator only, not yet on a car.",
+            "standalone": true,
+            "run_script": "per3_install.sh",
+            "artifact": "per3-reader.jar",
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/Per3Reader",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": true,
+            "compatible": [
+                "MMI3G+"
+            ],
+            "files": [
+                {
+                    "path": "MANIFEST.MF",
+                    "size": 138
+                },
+                {
+                    "path": "build.sh",
+                    "size": 5440
+                },
+                {
+                    "path": "module.json",
+                    "size": 4904
+                },
+                {
+                    "path": "per3-reader.jar",
+                    "size": 10961
+                },
+                {
+                    "path": "scripts/per3_install.sh",
+                    "size": 9996
+                },
+                {
+                    "path": "scripts/per3_read.sh",
+                    "size": 3612
+                },
+                {
+                    "path": "src/de/audi/tghu/dsitrace/TraceConfigurator.java",
+                    "size": 4683
+                },
+                {
+                    "path": "src/de/dspl/per3reader/Per3Reader.java",
+                    "size": 7936
+                },
+                {
+                    "path": "src/de/dspl/per3reader/TriggerLoop.java",
+                    "size": 12951
+                },
+                {
+                    "path": "src/de/dspl/per3reader/test/MockDSIPersistence.java",
+                    "size": 4430
+                },
+                {
+                    "path": "src/de/dspl/per3reader/test/MockDelegator.java",
+                    "size": 1305
+                },
+                {
+                    "path": "src/de/dspl/per3reader/test/TestMain.java",
+                    "size": 14678
+                },
+                {
+                    "path": "src/stubs/de/dreisoft/lsd/IServiceDelegateConfigurator.java",
+                    "size": 916
+                },
+                {
+                    "path": "src/stubs/de/dreisoft/lsd/IServiceDelegator.java",
+                    "size": 624
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/base/DSIBase.java",
+                    "size": 940
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/base/DSIFatalException.java",
+                    "size": 181
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/base/DSIListener.java",
+                    "size": 483
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/base/DSINonFatalException.java",
+                    "size": 190
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/global/DSIGlobal.java",
+                    "size": 293
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/persistence/DSIPersistence.java",
+                    "size": 2200
+                },
+                {
+                    "path": "src/stubs/org/dsi/ifc/persistence/DSIPersistenceListener.java",
+                    "size": 1388
+                },
+                {
+                    "path": "src/stubs/org/osgi/framework/ServiceReference.java",
+                    "size": 294
+                },
+                {
+                    "path": "src/stubs/org/osgi/framework/ServiceRegistration.java",
+                    "size": 282
+                }
+            ]
+        },
+        "per3-reader-restore": {
+            "status": "alpha",
+            "description": "Undoes per3-reader: puts Harman's DSITracer.jar back into /mnt/efs-system/lsd/ (from DSITracer.jar.bak, or from the card copy per3-reader's installer made) and checks it with cksum. An autorun card: it works without the HMI. Build it before installing per3-reader.",
+            "standalone": true,
+            "run_script": "per3_restore.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/per3-reader-restore",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": true,
+            "compatible": [
+                "MMI3G+"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 1400
+                },
+                {
+                    "path": "scripts/per3_restore.sh",
+                    "size": 4415
+                }
+            ]
+        },
+        "per3-writer": {
+            "status": "design",
+            "description": "Write DSI persistence values from shell scripts via OSGi bundle. Enables GEM activation, coding changes, and feature configuration entirely from SD card — no VCDS/ODIS needed.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/per3-writer",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "README.md",
+                    "size": 2926
+                },
+                {
+                    "path": "module.json",
+                    "size": 650
+                }
+            ]
+        },
+        "quick-health": {
+            "status": "alpha",
+            "description": "A 20-second look at the unit: firmware, GEM, free space, the network (route, internet, name lookups) and the Wi-Fi client. Read only; writes only its report to the card.",
+            "standalone": true,
+            "run_script": "quick_health.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/QuickHealth",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 842
+                },
+                {
+                    "path": "scripts/quick_health.sh",
+                    "size": 5188
+                }
+            ]
+        },
+        "region-audit": {
+            "status": "planned",
+            "description": "Read-only region and VZE/TSR audit. Shows live region-related persistence values in GEM and writes a structured audit report to SD card.",
+            "standalone": false,
+            "run_script": null,
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/RegionAudit",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "engdefs/RegionAuditMain.esd",
+                    "size": 1221
+                },
+                {
+                    "path": "module.json",
+                    "size": 1540
+                },
+                {
+                    "path": "scripts/region_audit.sh",
+                    "size": 9713
+                }
+            ]
+        },
+        "splash-screen": {
+            "status": "ready",
+            "description": "Custom boot splash screen installer - upload any image, auto-formatted to 800x480 PNG via the desktop app",
+            "standalone": true,
+            "run_script": "splash_install.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/Splash",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 1124
+                },
+                {
+                    "path": "scripts/splash_install.sh",
+                    "size": 4999
+                },
+                {
+                    "path": "scripts/splash_restore.sh",
+                    "size": 3099
+                }
+            ]
+        },
+        "system-info": {
+            "status": "ready",
+            "description": "Deep system forensic — gathers identity, activations, credentials, storage, network, persistence state, RSA keys, DataPST database, IPC channel captures (CAN/BAP data), QDB dumps, full process maps, syslog, and system configs. Single pass, no flash writes.",
+            "standalone": true,
+            "run_script": "sysinfo_dump.sh",
+            "artifact": null,
+            "payload_dirs": [],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/SystemInfo",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G",
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "module.json",
+                    "size": 933
+                },
+                {
+                    "path": "scripts/sysinfo_dump.sh",
+                    "size": 30578
+                }
+            ]
+        },
+        "usb-net": {
+            "status": "ready",
+            "description": "Universal ASIX USB-Ethernet for MMI3G+ / RNS-850. Ships a devn-asix driver that supports AX88772 / 772A / 772B / 772C (+ 88178 and Linksys/NetGear rebadges) by activating Harman's own AX88772B init path from later firmware. Brings up the link + telnet; 'lte' mode also sets DLinkReplacesPPP so the unit uses the USB adapter for online services. Loads from USB only — never modifies the read-only firmware.",
+            "standalone": true,
+            "run_script": "usb_net_run.sh",
+            "artifact": null,
+            "payload_dirs": [
+                {
+                    "source": "bin",
+                    "target": "bin"
+                }
+            ],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/USBNet",
+            "installs_to_flash": true,
+            "exit_code_reports_failure": false,
+            "compatible": [
+                "MMI3G+",
+                "RNS-850"
+            ],
+            "files": [
+                {
+                    "path": "README.md",
+                    "size": 3238
+                },
+                {
+                    "path": "bin/devn-asix-universal.so",
+                    "size": 75540
+                },
+                {
+                    "path": "module.json",
+                    "size": 2073
+                },
+                {
+                    "path": "scripts/usb_net_run.sh",
+                    "size": 4797
+                }
+            ]
+        },
+        "wifi-sta": {
+            "status": "alpha",
+            "description": "Wi-Fi client (station mode): the MMI 3G+ joins a phone hotspot (WPA2-PSK) instead of running the car's access point, and the factory LAN mode routes online services through it. Ships a new 88W8688 station driver, wpa_supplicant 2.11 and Marvell's linux-firmware station firmware; the factory driver cannot do station mode.",
+            "standalone": true,
+            "run_script": "wifi_sta_run.sh",
+            "artifact": null,
+            "payload_dirs": [
+                {
+                    "source": "payload",
+                    "target": "wifi-sta"
+                }
+            ],
+            "release_zip": null,
+            "release_assets": null,
+            "web_build": true,
+            "prebuilt_zip": null,
+            "script_dir": "/scripts/wifi-sta",
+            "installs_to_flash": false,
+            "exit_code_reports_failure": true,
+            "compatible": [
+                "MMI3G+"
+            ],
+            "files": [
+                {
+                    "path": "README.md",
+                    "size": 13123
+                },
+                {
+                    "path": "module.json",
+                    "size": 3126
+                },
+                {
+                    "path": "payload/CKSUMS",
+                    "size": 806
+                },
+                {
+                    "path": "payload/LICENSES/GPL-2.0.txt",
+                    "size": 18092
+                },
+                {
+                    "path": "payload/LICENSES/LICENCE.Marvell",
+                    "size": 1152
+                },
+                {
+                    "path": "payload/LICENSES/jitterentropy-LICENSE.bsd.txt",
+                    "size": 1382
+                },
+                {
+                    "path": "payload/LICENSES/mmi3g-wifi-sta-BSD-3-Clause.txt",
+                    "size": 1512
+                },
+                {
+                    "path": "payload/LICENSES/qnx632-openssh-BSD-2-Clause.txt",
+                    "size": 1296
+                },
+                {
+                    "path": "payload/LICENSES/wpa_supplicant-COPYING.txt",
+                    "size": 965
+                },
+                {
+                    "path": "payload/SOURCES.md",
+                    "size": 3987
+                },
+                {
+                    "path": "payload/WifiClient.esd",
+                    "size": 762
+                },
+                {
+                    "path": "payload/boot-launch.sh",
+                    "size": 853
+                },
+                {
+                    "path": "payload/devn-mv8688sta.so",
+                    "size": 94787
+                },
+                {
+                    "path": "payload/gem-install.sh",
+                    "size": 11400
+                },
+                {
+                    "path": "payload/gem.sh",
+                    "size": 12514
+                },
+                {
+                    "path": "payload/hotspot.conf.example",
+                    "size": 795
+                },
+                {
+                    "path": "payload/jitter-egd",
+                    "size": 35856
+                },
+                {
+                    "path": "payload/lan-mode.sh",
+                    "size": 8324
+                },
+                {
+                    "path": "payload/mv8688-ctl",
+                    "size": 12583
+                },
+                {
+                    "path": "payload/mv8688-probe",
+                    "size": 98925
+                },
+                {
+                    "path": "payload/sd8688.bin",
+                    "size": 259172
+                },
+                {
+                    "path": "payload/sd8688_helper.bin",
+                    "size": 2616
+                },
+                {
+                    "path": "payload/sta-boot.sh",
+                    "size": 4507
+                },
+                {
+                    "path": "payload/sta-install.sh",
+                    "size": 20270
+                },
+                {
+                    "path": "payload/sta-mode.sh",
+                    "size": 56384
+                },
+                {
+                    "path": "payload/wpa_supplicant",
+                    "size": 491332
+                },
+                {
+                    "path": "scripts/wifi_sta_run.sh",
+                    "size": 19501
+                },
+                {
+                    "path": "source/README.md",
+                    "size": 1881
+                },
+                {
+                    "path": "source/mmi3g-wifi-sta-c242251.tar.gz",
+                    "size": 491575
+                }
+            ]
+        }
+    },
+    "gemmi_assets": {
+        "base_url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/binaries/gemmi/",
+        "files": [
+            {
+                "name": "gemmi_final",
+                "path": "gemmi/gemmi_final",
+                "size": 1965004
+            },
+            {
+                "name": "libembeddedearth_oncar.so",
+                "path": "gemmi/libembeddedearth_oncar.so",
+                "size": 20839388
+            },
+            {
+                "name": "libmessaging.so",
+                "path": "gemmi/libmessaging.so",
+                "size": 826149
+            },
+            {
+                "name": "libthirdparty_icu_3_5.so",
+                "path": "gemmi/libthirdparty_icu_3_5.so",
+                "size": 1524205
+            },
+            {
+                "name": "mapStylesWrite",
+                "path": "gemmi/mapStylesWrite",
+                "size": 507383
+            },
+            {
+                "name": "gemmi_models_res.zip",
+                "path": "gemmi/gemmi_models_res.zip",
+                "size": 801183
+            },
+            {
+                "name": "ge_settings.dat",
+                "path": "gemmi/ge_settings.dat",
+                "size": 1119,
+                "url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/modules/google-earth/payload/ge_settings.dat"
+            },
+            {
+                "name": "dbRoot_custom.bin",
+                "path": "gemmi/dbRoot_custom.bin",
+                "size": 16892,
+                "url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/modules/google-earth/payload/dbRoot_custom.bin"
+            },
+            {
+                "name": "auth_resp1.bin",
+                "path": "gemmi/auth_resp1.bin",
+                "size": 16,
+                "url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/modules/google-earth/payload/auth_resp1.bin"
+            },
+            {
+                "name": "auth_resp2.bin",
+                "path": "gemmi/auth_resp2.bin",
+                "size": 136,
+                "url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/modules/google-earth/payload/auth_resp2.bin"
+            },
+            {
+                "name": "run_gemmi.sh",
+                "path": "gemmi/run_gemmi.sh",
+                "size": 4140,
+                "url": "https://raw.githubusercontent.com/dspl1236/MMI3G-Toolkit/main/modules/google-earth/payload/run_gemmi.sh"
+            }
+        ],
+        "total_size_mb": 24.8,
+        "note": "Downloaded from GitHub Release assets (not in git repo). Only fetched when google-earth module is selected."
+    }
+}

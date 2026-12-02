@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Implementation-Title: MMI3G-Toolkit per3-reader
+Implementation-Version: 0.2.0-alpha
+Implementation-Vendor: dspl1236

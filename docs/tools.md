@@ -147,7 +147,117 @@ tools/ndrprobe/   SD-скрипт пробы: только чтение — slog
                   out/ndrprobe/{copie_scr.sh,bin,lib}: их нет в git, copie_scr.sh
                   шифруется из tools/ndrprobe/entry.sh (см. device.md, «Проба состояния ndr»)
 tools/extract_ndr.sh  найти ifs-root.ifs в fw/, распаковать образ, вытащить ndr (SH4 ELF)
+tools/ifs_lzo.py      распаковать сжатый (LZO1X) ifs-root.ifs на чистом Python (Windows);
+                      --extract — затем извлечь файлы extract_qnx_ifs.py тулкита
+tools/tmpprobe/       SD-проба каталогов в ОЗУ и памяти ndr (только чтение)
+tools/write_tmpprobe.ps1  положить tmpprobe на карту (Windows)
 ```
+
+### Распаковка прошивки на Windows
+
+`tools/extract_ndr.sh` написан под zsh на macOS, а `inflate_ifs.py` из
+`MMI3G-Toolkit-main` собирает C-распаковщик через `gcc` и `libucl` — на
+Windows ни того, ни другого нет. Замена — `tools/ifs_lzo.py`: порт
+`qnx_ifs_decompress.c` (только LZO1X); файлы из распакованного образа достаёт
+`extract_qnx_ifs.py` тулкита — он на чистом Python и на Windows работает.
+Python ставит `uv`, без установки в систему:
+
+```
+uv run --no-project --python 3.13 python -I tools/ifs_lzo.py "fw/5.8R0906961DQ(0257_6_D1)/MU9308/ifs-root/41/default/ifs-root.ifs" out/ifs/ifs-root.decomp --extract out/ifs/41
+cp out/ifs/41/mnt/ifs-root/usr/apps/MMI3GApplication out/ndr/
+```
+
+Распакованный образ сверен по MD5 (`e0d1766c…`) между первой версией порта и
+упрощённой; извлечённые файлы — 305 из 305 побайтно (записей 308 — несколько
+имён на NTFS сливаются по регистру).
+
+Проверено 02.12.2026 на `5.8R0906961DQ(0257_6_D1)`:
+
+| что | значение |
+|---|---|
+| `ifs-root.ifs` (MD5) | `9743e535…` — совпадает с эталоном `fwmap/README.md` |
+| заголовок | `flags1=0x09` (LZO), `startup_size=0xd108` |
+| распаковано | 1 311 кусков → 85 860 092 б = `imagefs_size` из заголовка, около 5 с |
+| извлечено | 308 файлов |
+| `MMI3GApplication` | 30 846 976 б, MD5 `dbbfc29f…` — тот, по которому сделан `fwmap/` |
+
+В пакете четыре `ifs-root.ifs`. Эталону соответствуют корневой `MU9308/` и
+`3/MU9308/` (они одинаковы); у `1/` и `2/` другие MD5 (`8b64c2b3…`,
+`ae569dfd…`).
+
+Проект Ghidra (`fw/ghidra/p.gpr`) собирается без интерфейса:
+
+```
+analyzeHeadless.bat <repo>/fw/ghidra p -import <repo>/out/ndr/MMI3GApplication -scriptPath <repo>/fwmap/scripts -postScript ApplyNames.java <repo>/fwmap/names.tsv
+```
+
+Лаунчерам Ghidra (`ghidraRun.bat`, `analyzeHeadless.bat`) нужна `java` в `PATH`
+текущего окна. Окно, открытое до установки JDK, её не видит. Обход —
+`JAVA_HOME_OVERRIDE` в `support/launch.properties` и `JAVA_HOME` с
+`%JAVA_HOME%\bin` в `PATH` перед запуском. GhidraMCP 2.0 собран под Ghidra
+12.1.4 и требует JDK 21.
+
+### Проба временных каталогов (`tools/tmpprobe`)
+
+Снимок того, что лежит в ОЗУ головного устройства, плюс память процесса
+`ndr`. Только чтение; результат — `var/tmpprobe/run_N/` на карте, каждый
+запуск в свой каталог.
+
+| что | как |
+|---|---|
+| журнал, процессы, память процессов | `sloginfo`, `pidin`, `pidin arg`, `pidin mem`, `fds` ndr и MMI3GApplication, `df -k` |
+| `/tmp`, `/dev/shmem`, `/var`, `/hbsystem` | `ls -laR` и `du -k`, каждый под сторожем 20 с |
+| копии `/tmp`, `/dev/shmem`, `/var` | `cp -R` под сторожем 60 с; `/hbsystem` — только `multicore/navi/{dbglvl,0,g,p}` |
+| память `ndr` | `pidin -p ndr mmap` и ELF core штатным `/usr/sbin/dumper -v -p <pid>` под сторожем 180 с; затем `pidin -p ndr` — жив ли |
+| `/mnt/nav` | после `.done`, под сторожем 8 с: `mount`, `ls -laR /mnt/nav` |
+
+Сторож `guard` в этой пробе ждёт ровно столько, сколько идёт команда (у
+`ndrprobe` — не меньше 2 с на вызов), и пишет `__ЗАВИСЛО после Nс__` только
+если команда ещё жива.
+
+`dumper -p` — по справке бинаря «Dump specific process, then exit»; что
+процесс после снимка продолжает работать — **ожидание по документации QNX, на
+машине не проверено**, для этого и `ndr_after.txt`. Core открывается в Ghidra
+вместе с `out/ifs/41/mnt/ifs-root/usr/bin/ndr` (прошивка на машине та же, что в
+`fw/`).
+
+На машине нет `grep`, `sed`, `tr`, `dd`, `head`, `cut`, `awk`, `find`
+(проверено по распакованному `ifs-root`); есть `ls`, `cp`, `cat`, `du`,
+`date`, `pidin`, `showmem`, `dumper`. Строка с `head` в `tools/ndrprobe/run.sh`
+поэтому ничего не выводит.
+
+Запись на карту (Windows): `powershell -File tools/write_tmpprobe.ps1 E:`.
+Скрипт сохраняет прошлые `var/tmpprobe` в `logs/`, проверяет, что в `run.sh`
+и `entry.sh` нет CR, шифрует `copie_scr.sh` через
+`MMI3G-Toolkit-main/builder/encoder.py`, сверяет обратной расшифровкой
+побайтно и извлекает карту. Сам `.ps1` хранится в UTF-8 с BOM — без него
+PowerShell 5.1 ломает кириллицу.
+
+**Концы строк.** В git на Windows включён `core.autocrlf=true`, и до 02.12.2026
+все `.sh` выписывались с CRLF, а `ksh` на машине CRLF не понимает. Корневой
+`.gitattributes` держит `*.sh text eol=lf`, а зашифрованные `copie_scr.sh`
+помечает `-text` — иначе git правил бы им концы строк и портил шифровку. Набор карт на карте не трогает. Экран
+«идёт / готово» — `showScreen` (SH ELF, MD5 `1215f582…`) и `running.png` /
+`done.png` из `MMI3G-Toolkit-main/core/`. Если их нет, проба идёт без экрана,
+конец — файл `.done` на карте.
+
+### Тулкит `MMI3G-Toolkit-main`
+
+Сторонний тулкит хранится в проекте (возвращён 02.12.2026 после коммита
+`remove third party`, версия скачана заново). Против бывшей в git: 713 файлов
+против 661, 77 изменены, 20 пропали, 72 новых. Сверено, что всё, на что
+ссылаются наши скрипты и `docs/`, на месте (`builder/encoder.py`,
+`tools/inflate_ifs.py`, `inflate_qnx.py`, `extract_qnx_ifs.py`,
+`modules/usb-net`, `core/bin/showScreen`, `core/lib/*.png`); `showScreen`
+побайтно тот же, что был в git. Картинки `running.png` / `done.png` — новые
+(17–18 КБ против ~100 КБ прежних).
+
+Шифр `copie_scr.sh` (`builder/encoder.py`) — XOR каждого байта с младшим
+байтом генератора, `seed 0x001be3ac`, первое значение отбрасывается;
+симметричен. `encoder.py` сверен побайтно в обе стороны с тестовой парой
+`copie_scr.sh` / `copie_scr.txt` из открытого
+`cmbsolutions/copie_scr.sh-Encoding-Decoding` (через свою реализацию по
+`megusta1337/Copie_scr_Decoder`, совпавшую с ним).
 
 Пример:
 

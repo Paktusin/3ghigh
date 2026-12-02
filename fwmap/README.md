@@ -13,7 +13,8 @@
 компонентах. Версия 3 (СС, 0253) уже отличается.
 
 Все пять пакетов лежат в `fw/MMI 3G HIGH FIRMWARE UPDATE/` (каталог в
-`.gitignore`). Распаковка: `tools/extract_ndr.sh`.
+`.gitignore`). Распаковка: `tools/extract_ndr.sh` (macOS) или `tools/ifs_lzo.py`
+(Windows, см. `docs/tools.md`, «Распаковка прошивки на Windows»).
 
 Проект Ghidra (`fw/ghidra/p.gpr`, 1.4 ГБ) в git не попадает, поэтому результаты
 разбора хранятся здесь — в виде, который переживёт и чистку временных папок, и
