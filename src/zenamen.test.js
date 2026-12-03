@@ -291,3 +291,27 @@ test('ZE-NAMEN-MMI: раздел собирается и читается тем
   assert.deepStrictEqual(back.map((r) => r.parent), [null, 0, 1, 1]);
   assert.deepStrictEqual(back.map((r) => r.leaf), [false, false, true, true]);
 });
+
+test('.ort: таблица родителей, FBBx и пары — по заводу; подъём как у прошивки', () => {
+  const names = ['AGIA NAPA', 'CYPRUS', 'LARNAKA', 'LEMESOS', 'PAFOS'];
+  const c = names.indexOf('CYPRUS');
+  const parents = names.map((_, i) => (i === c ? 0x3fffff : (15 << 18 | c) >>> 0));
+  const sec = ze.buildSection({ names, country: 113, version: 3, ort: { parents, parts: Buffer.from([0x46, 0x09]) } });
+  assert.equal(sec.readUInt32BE(0x1c), 0x68, 'ключи после шапки 0x68');
+  assert.equal(sec.readUInt32BE(0x48), names.length);
+  assert.equal(sec.readUInt32BE(0x50), names.length * 3);
+  assert.equal(sec.readUInt32BE(0x4c) % 4, 0);
+  assert.equal(sec.toString('latin1', sec.readUInt32BE(0x54), sec.readUInt32BE(0x54) + 4), 'FBBx');
+  assert.equal(sec.readUInt32BE(0x58), 4);
+  assert.equal(sec.readUInt32BE(0x5c), 1);
+  assert.equal(sec.readUInt32BE(0x64), 4, 'пара + добивка до 4');
+  assert.equal(sec.readUInt32BE(0x60) + 4, sec.length);
+  for (let i = 0; i < names.length; i++) {
+    const p = ze.ortParent(sec, i);
+    if (i === c) assert.equal(p, 0x3ffff, 'страна — корень');
+    else { assert.equal(p, c); assert.equal(ze.ortParent(sec, p), 0x3ffff); }
+  }
+  const all = ze.allNames(sec);
+  assert.equal(all.err, null);
+  assert.deepEqual(all.names, names);
+});

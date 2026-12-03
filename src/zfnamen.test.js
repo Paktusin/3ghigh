@@ -123,6 +123,22 @@ test('раздел: собирается и читается обратно те
   assert.deepEqual(m.names.map((n) => n.kind), names.map((n) => n.kind));
 });
 
+test('раздел: приставки как у прошивки — у первого имени блока 0, не больше 31', () => {
+  // FUN_08279190: первое имя блока из 16 — без приставки (0x082795a0),
+  // прочие — байт & 31 (0x082795d6). 109TH/110TH STREET давали «9TH STREET».
+  const tok = table();
+  const long = 'AGIOU GEORGIOU MAKRI KAI ALLON STREET ';   // 38 знаков общей части
+  const names = [];
+  for (let i = 0; i < 20; i++) names.push({ text: long + String(100 + i), kind: 2 });
+  const sec = Z.buildSection(names, tok);
+  const m = Z.readSection(sec, tok);
+  assert.deepEqual(m.names.map((n) => n.text), names.map((n) => n.text));
+  m.names.forEach((n, i) => {
+    if (i % 16 === 0) assert.equal(n.prefix, 0, 'имя ' + i + ' начинает блок');
+    else assert.ok(n.prefix <= 31, 'имя ' + i + ': приставка ' + n.prefix);
+  });
+});
+
 test('раздел: приставка берётся от предыдущего имени', () => {
   const tok = table();
   const sec = Z.buildSection([

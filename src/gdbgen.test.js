@@ -439,7 +439,7 @@ test('грубые уровни: классы и E0 по уровню', () => {
   assert.deepEqual(G.classFor(5, 'primary'), { cls: 2, e9: 30 });
   assert.deepEqual(G.classFor(2, 'river'), { cls: 9, e9: 18 });
   assert.deepEqual(G.classFor(7, 'motorway'), { cls: 0, e9: 40 });
-  assert.deepEqual(G.classFor(11, 'motorway'), { cls: 0, e9: 0xff });
+  assert.deepEqual(G.classFor(11, 'motorway'), { cls: 0, e9: 0x28 });
 });
 
 test('грубые уровни: классы дорог отсеиваются по пирамиде', () => {
@@ -603,7 +603,7 @@ test('слои: лес, вода и ступени рельефа ложатся
           assert.equal(q.illegal, 0);
           assert.ok(p.pts.every(([x, y]) => x >= 0 && y >= 0 && x <= f.X && y <= f.Y));
           const a = q.tris.reduce((s, x) => s + triArea(x), 0);
-          if (p.e9 === 0xff && (p.attr === G.LAND || p.attr === G.SEA)) base += a;
+          if (p.e9 === 0x28 && (p.attr === G.LAND || p.attr === G.SEA)) base += a;
           else { seen.set(p.attr + '/' + p.e9, (seen.get(p.attr + '/' + p.e9) || 0) + a); order.push(p.attr); }
         }
         if (polys.some(p => p.attr === G.LAND)) assert.equal(base, f.X * f.Y, 'L' + lv + ': суша + море = тайл');
@@ -614,8 +614,8 @@ test('слои: лес, вода и ступени рельефа ложатся
     }
     assert.ok(seen.has(0x51 + '/20'), 'L' + lv + ': лес 0x51 с E0 20');
     assert.ok(seen.has(0x50 + '/34'), 'L' + lv + ': озеро 0x50 с E0 34');
-    assert.equal(seen.has((0x60 | (4 << 8)) + '/255'), lv >= 4, 'L' + lv + ': ступень 40 м только на L4+');
-    assert.equal(seen.has((0x60 | (10 << 8)) + '/255'), lv >= 4, 'L' + lv + ': ступень 100 м');
+    assert.equal(seen.has((0x60 | (4 << 8)) + '/40'), lv >= 4, 'L' + lv + ': ступень 40 м только на L4+');
+    assert.equal(seen.has((0x60 | (10 << 8)) + '/40'), lv >= 4, 'L' + lv + ': ступень 100 м');
   }
 });
 

@@ -151,7 +151,10 @@ function readSection(s, tok) {
     const i = names.length;
     const kind = i < c1 ? s[o1 + i * 2] : 0;
     const pre = i < c1 ? s[o1 + i * 2 + 1] : 0;
-    names.push({ text: prev.slice(0, pre) + r.text, tail: r.text, prefix: pre, kind,
+    // Как прошивка (FUN_08279190): у первого имени блока приставки нет,
+    // у прочих — младшие 5 бит. Сырой байт остаётся в prefix.
+    const use = i % STRIDE ? pre & 31 : 0;
+    names.push({ text: prev.slice(0, use) + r.text, tail: r.text, prefix: pre, kind,
                  at: p - o2, raw: Buffer.from(s.subarray(p, r.end)) });
     prev = names[i].text;
     p = r.end;
@@ -182,8 +185,11 @@ function buildSection(names, tok, opt) {
   let prev = '', at = 0;
   for (let i = 0; i < names.length; i++) {
     const text = names[i].text;
+    // Приставка: у первого имени блока из 16 прошивка её не применяет
+    // (FUN_08279190, 0x082795a0), у прочих берёт байт & 31 (0x082795d6).
     let pre = 0;
-    while (pre < 255 && pre < prev.length && pre < text.length && prev[pre] === text[pre]) pre++;
+    if (i % STRIDE !== 0)
+      while (pre < 31 && pre < prev.length && pre < text.length && prev[pre] === text[pre]) pre++;
     if (opt.prefixes) pre = opt.prefixes[i];
     if (i % STRIDE === 0) {
       const k = Buffer.alloc(REC0);

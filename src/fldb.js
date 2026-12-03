@@ -79,26 +79,34 @@ function verify(db) {
 
 // Контрольная сумма записи каталога (+0x20). Восстановлена из ndr (SH-4),
 // функция FUN_0807a0b8, декомпилированная Ghidra. Гибрид: побитовый шаг CRC
-// с полиномом 0x04C11DB7 плюс аддитивное накопление, по 4-байтовым словам BE,
-// хвост — сложением байт. Начальное 0, константа шага 0xC7.
-// Сверено со всеми записями XAC/XAC2/XAC3 европейского набора — сходится.
+// с полиномом 0x04C11DB7 плюс аддитивное накопление, по 4-байтовым словам BE.
+// Начальное 0, константа шага 0xC7. Хвост короче слова — ещё одним шагом,
+// дополненный нулями: так считает прошивка (FUN_08e834cc — только словами,
+// длина округляется вверх до 4, FUN_08ebdee4). До 03.12 хвост складывался
+// побайтно — у LIT (длина не кратна 4) сумма расходилась (реестр pkg №11).
+// Сверено со всеми записями XAC/XAC2/XAC3 европейского набора и с LI2.
 function checksum(buf) {
   let acc = 0;
   const n = buf.length & ~3;
   let i = 0;
-  for (; i < n; i += 4) {
-    let step = (acc << 1) >>> 0;
-    if (acc & 0x80000000) step = (step ^ 0x04C11DB7) >>> 0;
-    acc = (0xC7 + step + buf.readUInt32BE(i)) >>> 0;
+  for (; i < n; i += 4) acc = word(acc, buf.readUInt32BE(i));
+  if (i < buf.length) {
+    const w = Buffer.alloc(4); buf.copy(w, 0, i);
+    acc = word(acc, w.readUInt32BE(0));
   }
-  for (; i < buf.length; i++) acc = (acc + buf[i]) >>> 0;
   return acc >>> 0;
+}
+
+function word(acc, v) {
+  let step = (acc << 1) >>> 0;
+  if (acc & 0x80000000) step = (step ^ 0x04C11DB7) >>> 0;
+  return (0xC7 + step + v) >>> 0;
 }
 
 // Та же сумма, но по файлу и кусками: запись каталога может быть длиной в
 // два гигабайта (том LIT), и целиком в буфер её читать незачем. Шаг считается
 // по 4-байтовым словам, поэтому куски берутся кратными четырём, а хвост в
-// неполные четыре байта досчитывается сложением — как в checksum.
+// неполные четыре байта дополняется нулями до слова — как в checksum.
 function checksumFd(fd, offset, size, chunk) {
   const step = ((chunk || 1 << 22) & ~3) || 4;
   const buf = Buffer.alloc(step);
@@ -108,17 +116,13 @@ function checksumFd(fd, offset, size, chunk) {
     const k = fs.readSync(fd, buf, 0, Math.min(step, words - done), offset + done);
     if (k <= 0) throw new Error('чтение оборвалось на ' + (offset + done));
     const n = k & ~3;                       // читаем только целыми словами
-    for (let i = 0; i < n; i += 4) {
-      let s = (acc << 1) >>> 0;
-      if (acc & 0x80000000) s = (s ^ 0x04C11DB7) >>> 0;
-      acc = (0xC7 + s + buf.readUInt32BE(i)) >>> 0;
-    }
+    for (let i = 0; i < n; i += 4) acc = word(acc, buf.readUInt32BE(i));
     done += n;
   }
   if (size > words) {
-    const tail = Buffer.alloc(size - words);
-    fs.readSync(fd, tail, 0, tail.length, offset + words);
-    for (const b of tail) acc = (acc + b) >>> 0;
+    const tail = Buffer.alloc(4);
+    fs.readSync(fd, tail, 0, size - words, offset + words);
+    acc = word(acc, tail.readUInt32BE(0));
   }
   return acc >>> 0;
 }

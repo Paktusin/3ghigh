@@ -190,7 +190,10 @@ function city(sym, o) {
     tokens: () => {
       const b1 = (streets ? 0x01 : 0) | 0x02 | 0x04 | (o.places ? 0x08 : 0) | (o.postcodes ? 0x10 : 0) |
                  (cats.length ? 0x20 : 0) | 0x40;
-      const t = [{ u8: 0xa2 }, { u8: b1 }, { ref: o.name }];
+      // ведущий байт: бит 1 = поле 0x39 (итератор 0x08cc9d0c → +0x770); у
+      // завода (Мальта) районы 0xa0, города 0xa2; FUN_08cd2814: узел +0xb4 =
+      // (0x39 == 0) + 8 — район 9, город 8
+      const t = [{ u8: o.district ? 0xa0 : 0xa2 }, { u8: b1 }, { ref: o.name }];
       if (streets) t.push({ ref: o.list }, { ref: o.last }, { ref: o.last });
       t.push({ pair: o.center }, { pair: o.min }, { pair: o.max }, { u32: o.id >>> 0 });
       if (o.places) t.push({ ref: o.places });           // 0x800, вид 6: места -> точка-центр
@@ -1000,7 +1003,7 @@ function directory(model, opt) {
         center: r([d.x, d.y]), min: r([d.x, d.y]), max: r([d.x, d.y]), id: idBase + 0x200000 + d.i,
         // кольцо районов — от двух; единственный район — 0x208 «нет», как у
         // завода (Мальта: 19 таких, ссылки на себя 0 из 581 490)
-        next: dl.length > 1 ? 'dist' + dl[(j + 1) % dl.length].i : null, link: cs, centre: 'ctr' + p.i,
+        next: dl.length > 1 ? 'dist' + dl[(j + 1) % dl.length].i : null, link: cs, centre: 'ctr' + p.i, district: true,
       }));
       if (l) recs.push(...l.records);
       stats.districtStreets += sts.length;

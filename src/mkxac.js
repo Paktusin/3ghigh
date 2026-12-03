@@ -363,6 +363,30 @@ function level2File(code, name, index, built, lv, zf2) {
   return file;
 }
 
+// Эмулятор пути «страна имени» по готовым байтам (реестр XAC №29): запись LD
+// даёт NID страны (byte6<<18 | value, FUN_0827ddcc), FUN_0827e1ec поднимается
+// от имени по родителям (FUN_0827a864 → FUN_08278cd0) и сравнивает. Каждое
+// имя `.ort` обязано дойти до страны, страна — корень; иначе сборка падает.
+function checkOrtCountry(xahBuf, ort) {
+  const ld = fg.read(xahBuf).lands.find((l) => l.id === CYPRUS);
+  if (!ld || ld.byte6 !== 0) throw new Error('LD Кипра: нет записи или byte6 ≠ номеру .ort');
+  const h = zenamen.header(ort), n = h.index.names;
+  if (zenamen.ortParent(ort, ld.value, h) !== 0x3ffff) throw new Error('LD value ' + ld.value + ' — не корень .ort');
+  // пара (язык, уровень): индекс — старший байт слова на имя, < числа пар
+  // (FUN_08279190, 0x08279426 — иначе FATAL); у страны уровень 0, как ELLADA
+  const pc = ort.readUInt32BE(0x5c), po = ort.readUInt32BE(0x60);   // .ort: число пар, смещение
+  const pair = (i) => zenamen.perName(ort, h, i) >> 8;
+  for (let i = 0; i < n; i++) if (pair(i) >= pc) throw new Error('.ort: имя ' + i + ' — пара вне таблицы');
+  if (ort[po + pair(ld.value) * 2 + 1] !== 0) throw new Error('.ort: у страны уровень пары ≠ 0');
+  for (let i = 0; i < n; i++) {
+    let p = i, steps = 0;
+    while (p !== ld.value) {
+      p = zenamen.ortParent(ort, p, h);
+      if (p < 0 || p >= n || ++steps > n) throw new Error('.ort: имя ' + i + ' не доходит до страны');
+    }
+  }
+}
+
 // Индекс целиком. Таблицы, не зависящие от покрытия, переносятся из
 // заводского; всё, что зависит от состава тайлов, пишется заново.
 //   spec.regs       записи XAC-STRUKTUR по тайлам
@@ -399,7 +423,10 @@ function buildXah(src, spec) {
       const grEnd = 20 + src2.head.length + 8 + 2 * all.length;
       out.push({ name, data: fg.build({ head: src2.head, gap: (4 - grEnd % 4) % 4, tail: 0,
         groups: [{ id: 0, tiles: all }],
-        lands: [{ id: CYPRUS, byte6: 0, flags: 2, value: 0, tiles: all }] }) });
+        // byte6 — номер файла `.ort`, value — номер имени страны в нём: так у
+        // всех 46 заводских стран (FUN_0827ddcc: NID = byte6<<18 | value;
+        // FUN_0827e1ec сравнивает с ним родителей имени; реестр XAC №29)
+        lands: [{ id: CYPRUS, byte6: 0, flags: 2, value: spec.countryIdx || 0, tiles: all }] }) });
     } else if (name === fg.SEC_L3) {
       const src3 = fg.readL3(src);
       out.push({ name, data: fg.buildL3({ head: src3.head, tail: 0, groups: [{ id: 0, tiles: all }] }) });
@@ -673,19 +700,33 @@ function mkxac(opt) {
     ' б, LAYER 1 VERWEISE ' + l.l1v.section.length + ' б, элементов ' + l.l1v.count); }));
 
   // ---- индекс ----
-  const xahBuf = buildXah(xahSrc, { regs, rows, blocks, neighbors: split.neighbors(rects) });
+  // `.ort`: города и имя страны; у городов родитель — страна, у страны —
+  // корень 0x3fffff (как у завода). Старшие 6 бит записи прошивка не читает
+  // (FUN_08278cd0 берёт 18 бит); у завода у ссылок на страну чаще всего 15.
+  let ort = null, countryIdx = 0;
+  if (o.places) {
+    const country = o.countryName || 'CYPRUS';
+    const cities = [...new Set((o.places.features || o.places)
+      .map((f) => (f.properties ? f.properties.name : f.name)).filter(Boolean).concat(country))].sort();
+    countryIdx = cities.indexOf(country);
+    const parents = cities.map((_, i) => (i === countryIdx ? 0x3fffff : (15 << 18 | countryIdx) >>> 0));
+    // пары частей (язык, уровень) — индекс пары в старшем байте слова на имя
+    // (FUN_08279190, проверка индекса < числа пар 0x08279426). Как у Греции
+    // (EJ211_14): 0x46 — местное имя, уровень 9 — населённый пункт (5 223 из
+    // 6 416 имён), 0 — страна (ELLADA: слово 0x15c2, пара 21 = 46 00).
+    const kinds = cities.map((_, i) => (i === countryIdx ? 1 : 0));
+    ort = zenamen.buildSection({ names: cities, country: CYPRUS, version: 3, kinds,
+      ort: { parents, parts: Buffer.from([0x46, 0x09, 0x46, 0x00]) } });
+    log('.ort: имён ' + cities.length + ' (страна №' + countryIdx + '), ' + ort.length + ' б');
+  }
+  const xahBuf = buildXah(xahSrc, { regs, rows, blocks, neighbors: split.neighbors(rects), countryIdx });
+  if (ort) checkOrtCountry(xahBuf, ort);
   log('индекс .xah: ' + xahBuf.length + ' б (заводской ' + xahSrc.length + ')');
   const rasBuf = ras.build(R);
   log('растр: сетка ' + R.nx + '×' + R.ny + ', ' + rasBuf.length + ' б');
 
   files.push({ name: prefix + '.ras', data: rasBuf }, { name: prefix + '.xah', data: xahBuf });
-  if (o.places) {
-    const cities = [...new Set((o.places.features || o.places)
-      .map((f) => (f.properties ? f.properties.name : f.name)).filter(Boolean))].sort();
-    const ort = zenamen.buildSection({ names: cities, country: CYPRUS, version: 3 });
-    files.push({ name: prefix + '_0.ort', data: ort });
-    log('.ort: городов ' + cities.length + ', ' + ort.length + ' б');
-  }
+  if (ort) files.push({ name: prefix + '_0.ort', data: ort });
   // Пустые заглушки почтовых индексов и глобальных POI: у всех 45 стран они
   // побайтно одинаковы, а прошивка их ищет (см. шапку файла).
   for (const ext of ['plz', 'poi']) {

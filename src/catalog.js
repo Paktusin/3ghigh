@@ -14,6 +14,7 @@ const xar = require('./xar');
 const litpoi = require('./litpoi');
 const cyppoi = require('./cyppoi');
 const gdbgen = require('./gdbgen');
+const gm = require('./gdb');
 const osmareas = require('./osmareas');
 const litkeys = require('./litkeys');
 
@@ -60,7 +61,7 @@ function ourLineTags() {
       if (!m.has(key)) m.set(key, new Map());
       const byHw = m.get(key);
       if (!byHw.has(hw)) byHw.set(hw, []);
-      byHw.get(hw).push(lv + (c.e9 === 0xff ? '' : '/' + c.e9));
+      byHw.get(hw).push(lv + (c.e9 === gm.E0_START ? '' : '/' + c.e9));
     }
   }
   return m;

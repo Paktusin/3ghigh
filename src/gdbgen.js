@@ -117,7 +117,7 @@ const EUROPE_LEVELS = [
 // gm.encodeFrame(25248, 17472). Оставлено константой как якорь для тестов.
 const FRAME_ELEMENT = Buffer.from('4d000000508f00000000c5400003c54111020001110100000000', 'hex');
 
-const MAGIC = 0xE028;
+const { MAGIC, E0_START } = gm;      // `E0 28` — первая команда потока (gdb.js)
 const MAX_BLOB = 0xffff;              // смещения секций — u16, длиннее тайл не бывает
 
 // Формат тайла уровня: размах в сырых единицах, путь записи точек и ширина.
@@ -137,10 +137,12 @@ const L0_FORMAT = { X: 25248, Y: 17472, W: 16, simple: false };
 // тайл 32×32 ячейки L0. Без дорог выходит ровно общий пустой тайл оригинала.
 function tileBlob(roads = [], fmt = L0_FORMAT, area = null) {
   const f = Object.assign({}, L0_FORMAT, fmt);
-  const elems = areaElements(area, f);
+  const { els: elems, e9: e9Area } = areaElements(area, f);
+  // E0 держится от площадей: у линий с тем же значением команду не пишем
+  // (у завода на L11 линии без E0 — действует 0x28)
   const sorted = roads.map((r, i) => Object.assign({ i }, r))
     .sort((a, b) => (a.e9 - b.e9) || (attrOf(a) - attrOf(b)) || (a.i - b.i));
-  let e9 = null, attr = null;
+  let e9 = e9Area, attr = null;
   const named = [];                          // [номер элемента, подпись, E0]
   sorted.forEach((r, k) => {
     const pre = [];
@@ -192,9 +194,9 @@ const MAX_PTS = 1500;
 // area — {empty} | {full} | {land: [кусок…], sea: [кусок…], layers: [{attr, e9,
 // parts}]}, кусок — массив треугольников.
 function areaElements(area, f) {
-  if (!area || area.empty) return [gm.encodeFrame(f.X, f.Y, f.W, f.simple)];
+  if (!area || area.empty) return { els: [gm.encodeFrame(f.X, f.Y, f.W, f.simple)], e9: E0_START };
   const out = [];
-  let e9 = 0xff, attr = null;
+  let e9 = E0_START, attr = null;
   const put = (a, parts, ly9) => {
     for (const part of parts) {
       for (const el of polyElements(part, a === LAND || a === SEA ? f.simple : false)) {
@@ -210,12 +212,12 @@ function areaElements(area, f) {
     out.push(gm.encodePolygon(pts, [3, 2, 3, 2], LAND, f));      // веер, как рамка
     attr = LAND;
   } else {
-    put(LAND, area.land, 0xff);
-    put(SEA, area.sea, 0xff);
+    put(LAND, area.land, E0_START);
+    put(SEA, area.sea, E0_START);
   }
-  // слои — в порядке завода; E0 держится до смены, у суши/моря/ступеней 0xFF
+  // слои — в порядке завода; E0 держится до смены, у суши/моря/ступеней 0x28
   for (const ly of area.layers || []) put(ly.attr, ly.parts, ly.e9);
-  return out;
+  return { els: out, e9 };
 }
 
 // Кусок (треугольники) → элементы: примитивы (stripify), не больше MAX_PTS
@@ -640,7 +642,7 @@ function layersForLevel(opts, lv, L) {
   if (lv >= 4) {
     for (const b of (opts.bands || [])) {
       const rings = landForLevel(b.rings, L, { tol: layerTol(L) });
-      if (rings.length) out.push({ attr: (0x60 | (b.h << 8)) >>> 0, e9: 0xff, rings });
+      if (rings.length) out.push({ attr: (0x60 | (b.h << 8)) >>> 0, e9: E0_START, rings });
     }
   }
   // площади — слиянием объектов класса (по обмотке): элемент — связный кусок
@@ -1219,7 +1221,7 @@ function labelsFor(lv, ln) {
 // и E0 лежат на известных дорогах Баварии (A9 у Ингольштадта, B13, B16; ж/д
 // Мюнхен—Нюрнберг вдоль A9 — класс 8), см. docs/formats/gdb.md.
 //   L0…L6 автобан — класс 1, E0 24 (съезды — класс 1, E0 20)
-//   L7…L11 автобан — класс 0, E0 40 (на L11 у всех линий E0 0xFF)
+//   L7…L11 автобан — класс 0, E0 40 (на L11 линии без E0 — действует 0x28)
 //   L0…L3 крупные дороги (B13) — класс 2, E0 19; помельче (B16) — класс 3, E0 15
 //   L4…L10 крупные дороги — класс 9, E0 34 (trunk) и 25 (primary)
 //   L0 мелочь: класс 6 (E0 8) — tertiary, класс 4 (E0 8) — улицы
@@ -1232,7 +1234,7 @@ function classFor(lv, hw) {
   const link = /_link$/.test(String(hw || ''));
   if (k === 'motorway') {
     if (lv <= 6) return { cls: 1, e9: link ? 20 : 24 };
-    return { cls: 0, e9: lv === 11 ? 0xff : 40 };
+    return { cls: 0, e9: lv === 11 ? E0_START : 40 };
   }
   if (lv <= 3) {
     if (k === 'trunk' || k === 'primary') return { cls: 2, e9: 19 };
@@ -1244,7 +1246,7 @@ function classFor(lv, hw) {
   // Обзорные уровни: класс 9 здесь НЕ дорога (это река, GDB_FLUSS) — прежняя
   // привязка к B16 спутала дорогу с идущим рядом Дунаем. У завода на L4+
   // дороги — магистрали 0/1 и редкие 2/3 с E0 30; главные дороги пишем 2/30.
-  if (lv === 11) return { cls: 2, e9: 0xff };
+  if (lv === 11) return { cls: 2, e9: E0_START };
   return { cls: k === 'secondary' ? 3 : 2, e9: 30 };
 }
 

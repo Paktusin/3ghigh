@@ -163,7 +163,7 @@ test('элементы: рамка общего пустого тайла — м
   assert.equal(r.ok, true);
   assert.equal(r.els.length, 1);
   const f = r.els[0];
-  assert.deepEqual([f.type, f.attr, f.cls, f.e9], [0, 0x50, 16, 0xff]);
+  assert.deepEqual([f.type, f.attr, f.cls, f.e9], [0, 0x50, 16, 0x28]);
   assert.deepEqual(f.pts, [[25248, 0], [25248, 17472], [0, 17472], [0, 0]], 'x:15, y:15, два бита признаков');
 });
 

@@ -43,6 +43,8 @@ const STRIDE = 16;     // ключ на каждое шестнадцатое и
 
 // Версия 2 — раздел ZE-NAMEN внутри тайла, версия 3 — файл ORTSNAMEN (.ort):
 // раскладка у них одна и та же, у .ort в поле +0x16 лежит номер страны.
+const a4 = (x) => Math.ceil(x / 4) * 4;
+
 function header(d) {
   if (d.length < 0x64) return null;
   const v = d.readUInt16BE(0x14);
@@ -84,7 +86,8 @@ function keys(d, h) {
   return out;
 }
 
-// Слово на имя: старший байт — вид имени, младший не разобран.
+// Слово на имя: старший байт — индекс пары (язык, уровень) в хвосте
+// (FUN_08279190, проверка < числа пар — 0x08279426), младший — флаги.
 function perName(d, h, i) {
   h = h || header(d);
   return d.readUInt16BE(h.perName.off + i * 2);
@@ -399,6 +402,7 @@ function readPairs(stream, q) {
 // писать: у завода их ровно столько, сколько блоков VEKTORBLOCK в тайле,
 // и ключи идут плотным рядом 0…N−1, даже когда блок без имён.
 const HEAD = 0x64;              // конец шапки, дальше идут области
+const ORT_TAG = Buffer.from('FBBx', 'latin1');   // +0x54 у всех 45 заводских `.ort`
 const MAXREC = 0x4000;          // номер записи не влезает в маску 0x7FFE
 const WIDE = 0x8000;            // столько имён — и метка имени в три байта
 
@@ -518,20 +522,40 @@ function buildSection(spec) {
   let parts = refs ? Buffer.alloc(4) : null, partCount = parts ? 1 : 0;
   if (spec.parts) {
     partCount = spec.parts.length >> 1;
-    parts = Buffer.alloc(Math.ceil(spec.parts.length / 4) * 4);
+    parts = Buffer.alloc(a4(spec.parts.length));
     spec.parts.copy(parts);
   }
   if (spec.partCount !== undefined) partCount = spec.partCount;
 
-  const idxOff = HEAD;
+  // `.ort` по заводу (все 45 стран): шапка 0x68; за строками — таблица
+  // родителей по 3 байта на имя (+0x48 число, +0x4c смещение, +0x50 длина;
+  // прошивка берёт младшие 18 бит — FUN_08278cd0, адрес — FUN_0827e678),
+  // затем 4 байта `FBBx` (+0x54/+0x58) и пары частей (+0x5c число, +0x60
+  // смещение, +0x64 длина, добито до 4). Корень (страна) — 0x3fffff.
+  const ort = spec.ort || null;
+  if (ort && refs) throw new Error('.ort: списки блоков не поддержаны');
+  if (ort && ort.parents.length !== names.length) throw new Error('.ort: родителей не столько, сколько имён');
+  if (ort) {
+    partCount = ort.parts.length >> 1;
+    parts = Buffer.alloc(a4(ort.parts.length));
+    ort.parts.copy(parts);
+  }
+
+  const idxOff = ort ? 0x68 : HEAD;
   const perOff = idxOff + keyCount * REC;
   const tokOff = perOff + words.length;
   const strOff = tokOff + tokTab.length;
   const refOff = strOff + stream.length;
-  const tailOff = refOff + (r ? r.area.length : 0);
+  let tailOff = refOff + (r ? r.area.length : 0);
+  let parOff = 0, tagOff = 0;
+  if (ort) {
+    parOff = a4(refOff);
+    tagOff = a4(parOff + names.length * 3);
+    tailOff = tagOff + ORT_TAG.length;
+  }
   const total = tailOff + (parts ? parts.length : 0);
 
-  const out = Buffer.alloc(Math.ceil(total / 4) * 4);   // длина раздела кратна 4
+  const out = Buffer.alloc(a4(total));   // длина раздела кратна 4
   out.write((spec.label || 'ORTSNAMEN').padEnd(16, ' '), 0, 16, 'latin1');
   out.writeUInt32BE(out.length - 20, 0x10);
   out.writeUInt16BE(spec.version === undefined ? 3 : spec.version, 0x14);
@@ -548,8 +572,17 @@ function buildSection(spec) {
     out.writeUInt32BE(r.marks, 0x48); out.writeUInt32BE(r.links, 0x4c);
     out.writeUInt32BE(refOff, 0x50); out.writeUInt32BE(r.area.length, 0x54);
   }
-  out.writeUInt32BE(partCount, 0x58);
-  if (parts) { out.writeUInt32BE(tailOff, 0x5c); out.writeUInt32BE(parts.length, 0x60); }
+  if (ort) {
+    out.writeUInt32BE(names.length, 0x48); out.writeUInt32BE(parOff, 0x4c);
+    out.writeUInt32BE(names.length * 3, 0x50);
+    out.writeUInt32BE(tagOff, 0x54); out.writeUInt32BE(ORT_TAG.length, 0x58);
+    out.writeUInt32BE(partCount, 0x5c); out.writeUInt32BE(tailOff, 0x60); out.writeUInt32BE(parts.length, 0x64);
+    ort.parents.forEach((v, i) => out.writeUIntBE(v & 0xffffff, parOff + i * 3, 3));
+    ORT_TAG.copy(out, tagOff);
+  } else {
+    out.writeUInt32BE(partCount, 0x58);
+    if (parts) { out.writeUInt32BE(tailOff, 0x5c); out.writeUInt32BE(parts.length, 0x60); }
+  }
   // ключи: восемь байт текста и смещение имени в потоке
   for (let k = 0; k < keyCount; k++) {
     const n = names[k * STRIDE];
@@ -564,8 +597,18 @@ function buildSection(spec) {
   return out;
 }
 
+// Родитель имени `.ort` так, как его берёт прошивка: таблица по смещению
+// +0x4c от начала раздела (FUN_0827e678, бит 3), 3 байта на имя, младшие 18
+// бит (FUN_08278cd0). Индекс ≥ числа имён — «выше нет» (u_get_higher_area
+// FUN_0827a864 пишет журнал и отказывает).
+function ortParent(sec, i, h = header(sec)) {
+  if (i < 0 || i >= h.index.names) return -1;
+  const b = h.stream.b + i * 3;                 // +0x4c у .ort — таблица родителей
+  return ((sec[b] & 3) << 16) | (sec[b + 1] << 8) | sec[b + 2];
+}
+
 module.exports = { header, tokens, keys, perName, nameAt, checkKeys,
-  unpackName, allNames, buildSection, refGroups, readPairs, pairBytes,
+  unpackName, allNames, buildSection, ortParent, refGroups, readPairs, pairBytes,
   mmiHeader, mmiTree, mmiBuildTree, mmiBuildSection, REC, KEY, TOK, STRIDE, MMI_REC };
 
 if (require.main === module && process.argv[2] !== '--build-ort') {

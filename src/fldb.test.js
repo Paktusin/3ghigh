@@ -46,3 +46,12 @@ test('запись читается со своего смещения, а не 
   assert.equal(fldb.checksumFd(fd, head.length, body.length), fldb.checksum(body));
   fs.closeSync(fd);
 });
+
+test('хвост короче слова дополняется нулями, как в прошивке (FUN_08e834cc)', () => {
+  // Сверено на заводском EJ211Ga.LI2 (2 147 380 286 б, остаток 2): 311e0068.
+  for (const n of [1, 2, 3]) {
+    const b = fill(1000 + n);
+    const padded = Buffer.concat([b, Buffer.alloc(4 - n)]);
+    assert.equal(fldb.checksum(b), fldb.checksum(padded), 'остаток ' + n);
+  }
+});

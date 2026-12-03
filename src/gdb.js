@@ -314,6 +314,11 @@ function cluster(g, h, off, sz) {
 //   +8 u16 0xE028 (константа-магия)
 // поток элементов = [10 .. off0); хвостовые секции S1[off0..off1) S2[off1..off2)
 // S3[off2..size) — реестр/имена/строки. Тайл НЕ сжат.
+const MAGIC = 0xE028;
+// E0 в начале потока: `E0 28` (MAGIC) — первая команда, итератор держит 0x28
+// до следующего E0 (FUN_0924fd74, gdb.c:1242–1253; реестр GDB №30, №44).
+// До 03.12 начальным считалось 0xFF — у завода явного E0 FF нет нигде.
+const E0_START = MAGIC & 0xff;
 // Прежнее «+14 u16 m_size_daten» было ошибкой чтения: эти байты принадлежат
 // первому элементу (служебной рамке), а не заголовку.
 const TILE_HEAD = 10;
@@ -327,7 +332,7 @@ function tileHeader(g, off, size) {
   return {
     off0, off1, off2, count, magic,
     geo: [TILE_HEAD, off0], s1: [off0, off1], s2: [off1, off2], s3: [off2, size],
-    ok: TILE_HEAD <= off0 && off0 <= off1 && off1 <= off2 && off2 <= size && magic === 0xE028,
+    ok: TILE_HEAD <= off0 && off0 <= off1 && off1 <= off2 && off2 <= size && magic === MAGIC,
   };
 }
 
@@ -561,7 +566,8 @@ function readElements(blob, opts = {}) {
   const W = opts.W || 16;
   const off0 = blob.readUInt16BE(0), off2 = blob.readUInt16BE(4), cnt = blob.readUInt16BE(6);
   const attrTable = blob.subarray(off2);
-  let p = TILE_HEAD, type = 0, id = 0, attr = 0, e9 = 0xff;
+  // E0 28 в +8 — первая команда потока: начальное значение 0x28, не 0xFF
+  let p = TILE_HEAD, type = 0, id = 0, attr = 0, e9 = E0_START;
   const cntOf = n => { if (n !== -1) return n; n = blob[p++]; if (n === 255) { n = blob.readUInt16BE(p); p += 2; } return n; };
   const els = [];
   for (let k = 0; k < cnt; k++) {
@@ -958,7 +964,7 @@ module.exports = {
   polyTriangles, encodePolygon, listFlags, FACE, readNames, encodeNames,
   openGdb, openBuffer, read, header, levelHead, locateTable, levelGrid, slotFor, cluster,
   tileHeader, s2Of, tilePoints, encodePoints, roundTrip, lonOfCell, latOfCell,
-  CELL_X, CELL_Y, TILE_HEAD, TABLE_AT, LEVEL_SHIFT_AT, FRAME_X0, FRAME_Y0, gridW, keyOrigin,
+  MAGIC, E0_START, CELL_X, CELL_Y, TILE_HEAD, TABLE_AT, LEVEL_SHIFT_AT, FRAME_X0, FRAME_Y0, gridW, keyOrigin,
   cellOfLon, cellOfLat, lonOfCellL, latOfCellL, UNITS_PER_LON, UNITS_PER_LAT,
 };
 
