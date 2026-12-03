@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "ghidra": {
+      "type": "stdio",
+      "command": "C:\\Users\\paktus\\AppData\\Local\\Microsoft\\WinGet\\Packages\\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\\uvx.exe",
+      "args": [
+        "--python",
+        "3.13",
+        "--from",
+        "C:\\Users\\paktus\\tools\\ghidra-mcp\\ghidra_mcp-2.0.0-py3-none-any.whl",
+        "ghidra-mcp",
+        "--ghidra-server",
+        "http://127.0.0.1:8080/"
+      ],
+      "env": {}
+    }
+  }
+}
