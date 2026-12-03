@@ -36,7 +36,6 @@ const T = require('./cyptree');
 const S = require('./litschema');
 const VM = require('./litvm');
 const P = require('./litpoi');
-const B = require('./litblock');
 const X = require('./xac');
 
 const CAP = 13795;                  // потолок листа: самый большой заводской блок
@@ -174,14 +173,6 @@ function countrySet(A, model, C, pois, template) {
 // пустым, а пустых слоёв у завода не бывает — лишний риск зависания на старте.
 const NONMAP_LAYER = 0;
 
-// Пустой слой: заголовок 0x21 (0x41 = 0, без листьев) и узел без ветвей.
-function emptyLayer(li) {
-  return { origin: { x: 0, y: 0 }, width: 24, byte2: 0, count: 2, dict: new Map(), tile: null, pois: [],
-           layer: { f4c: li, f41: 0 },
-           nodes: [{ aMin: [0, 0], aMax: [0, 0], a: null, bMin: [0, 0], bMax: [0, 0], b: null,
-                     x79: null, n42: 0, x7a: null, n7b: 0 }] };
-}
-
 // Рамка слоя для шапки 0x20 — в точках карты: опора блока узлов плюс
 // объединение двух прямоугольников корня (ключ 1). Так у завода: 120458 —
 // опора шапки + (8192, 16384) … + (15044608, 4894720) = опора блока узлов +
@@ -242,10 +233,10 @@ function buildAddr(pois, o, tpl, cap, slots) {
   const layers = [];
   let idBase = 0x30000000;                            // id точки (0x215) — сквозной по всем слоям, как у завода
   for (const { li, Ni, g, plan, donors } of plans) {
-    if (!g.length) {                                  // пустой слой: заголовок и пустой узел
-      layers.push({ idx: li, nodeBlk: Ni, leaves: [], node: B.writeBlock(emptyLayer(li), Ni), pois: [] });
-      continue;
-    }
+    // Пустого слоя у завода нет, а путь прошивки для него (0x62/0x2b = «нет»,
+    // блок −1 в lit_seek_record через загрузчик) не прочитан — не пишем такой
+    // слой, а роняем сборку (docs/decisions/lit.md, №29).
+    if (!g.length) throw new Error('LIT: слой ' + li + ' без точек — пустых слоёв у завода нет');
     const r = T.build(g, donors, { plan, cap, idBase, refOf: (q) => refOf.get(q) || o.ref || [Ni + 1, 0], nodeBlk: Ni,
                                    layer: (lv) => ({ f4c: li, f41: g.length,
                                                      b: [Math.min(...lv.map((l) => l.blk)), 0],

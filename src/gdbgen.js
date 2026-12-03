@@ -47,6 +47,7 @@
 const fs = require('fs');
 const path = require('path');
 const gm = require('./gdb');
+const FAC = require('./gdbfactory');
 const conf = require('./conf');
 const dataset = require('./dataset');
 
@@ -1362,17 +1363,11 @@ function mergeLines(lines, lv) {
 // 38 513), L4+ — до 42 523 б (макс. 51 238). Подбор берёт самый крупный тайл,
 // который влезает в рамку, — поэтому рамка и задаёт размер тайла.
 const LEVEL_BUDGET = [32768, 36000, 36000, 36000, 42000, 42000, 42000, 42000, 42000, 42000, 42000, 42000];
-// log2 заводского максимума тайлов на кластер: 1 145, 115, 315, 111, 29, 66,
-// 58, 17, 16, 12, 11, 4 (см. «Тайлов на кластер»)
-const LEVEL_BITS = [10, 6, 8, 6, 4, 6, 5, 4, 4, 3, 3, 2];
-// Заводской максимум элементов в тайле по уровням: каждый элемент — место в
-// куче NDL (5 МиБ, docs/firmware.md), тайл сверх него делится, как по байтам
-const LEVEL_ELS = [3723, 927, 1143, 1445, 1341, 1010, 1007, 1045, 1347, 1063, 1554, 952];
-// Заводской максимум секции строк подписей S2 (сырые байты) по уровням L0…L4 —
-// замер всех тайлов maps/ (13.11); у завода строки жмёт словарь кластера, у нас
-// словаря нет, поэтому тайл с длинным S2 делится мельче.
-const LEVEL_S2 = [5688, 3806, 4686, 1498, 1017];
-const s2Of = (b) => b.readUInt16BE(4) - b.readUInt16BE(2);
+// Заводские пределы по уровням — src/gdbfactory.js (тот же источник у
+// src/limits.js). Тайлов на кластер — степень двойки не выше заводского
+// максимума (L0 1 024 из 1 145, L2 256 из 315 …); элементов и S2 на тайл —
+// заводские, тайл сверх них делится, как по байтам.
+const LEVEL_LEAVES = FAC.PER_CLUSTER.map((n) => 2 ** (31 - Math.clz32(n)));
 
 function roadsToLevel(lines, opts = {}) {
   const lvNr = opts.level || 0;
@@ -1535,18 +1530,23 @@ function roadsToLevel(lines, opts = {}) {
     // рамку, делится пополам — по X, если он шире (lw > lh), иначе по Y; листья
     // разного размера, порядок записей — Мортон начала (у завода так все 1 947
     // кластеров L0 со смешанным размером, docs/formats/gdb.md, «Кластер: kd-дерево»).
-    // Попытки: заводская рамка и заводское число тайлов на кластер; затем до
-    // пределов формата (u16); затем до 2048 тайлов; затем без подписей.
-    for (let attempt = 0; attempt < 4 && !chosen; attempt++) {
+    // Попытки: заводская рамка; затем до предела формата (u16); затем без
+    // подписей. Во всех — заводское число тайлов на кластер и заводские пределы
+    // элементов и S2 на тайл. Прежняя попытка «до 2048 тайлов без проверок»
+    // снята 03.12: больше тайлов — больше контейнеров на запрос области, а
+    // > 999 (FUN_08c9586c, 0x08c95cd8) — отказ и вечный перезапрос
+    // CGCollector::handleError (docs/decisions/gdb.md, №65). Не влезло —
+    // сборка падает.
+    const maxLeaves = LEVEL_LEAVES[lvNr], maxEls = FAC.ELS[lvNr], maxS2 = FAC.S2[lvNr];
+    for (let attempt = 0; attempt < 3 && !chosen; attempt++) {
       const cap = attempt === 0 ? budget : MAX_BLOB;
-      const maxLeaves = 1 << (attempt < 2 ? LEVEL_BITS[lvNr] : 11);
-      if (attempt === 3) { for (const pc of c.pieces) pc.labels = []; unlabeled++; runsCache = new Map(); tileCache = new Map(); }
+      if (attempt === 2) { for (const pc of c.pieces) pc.labels = []; unlabeled++; runsCache = new Map(); tileCache = new Map(); }
       const leaves = [];
       let fail = false;
       const place = (tx, ty, lw, lh) => {
         if (fail) return;
         const t = makeTile(tx, ty, lw, lh);
-        if (!t || (t.blob && t.blob.length <= cap && (attempt > 1 || (t.blob.readUInt16BE(6) <= LEVEL_ELS[lvNr] && s2Of(t.blob) <= (LEVEL_S2[lvNr] || MAX_BLOB))))) { leaves.push(t || { tx, ty, lw, lh }); if (leaves.length > maxLeaves) fail = true; return; }
+        if (!t || (t.blob && t.blob.length <= cap && t.blob.readUInt16BE(6) <= maxEls && gm.s2Of(t.blob) <= maxS2)) { leaves.push(t || { tx, ty, lw, lh }); if (leaves.length > maxLeaves) fail = true; return; }
         if (!lw && !lh) { fail = true; return; }
         if (lw > lh) { place(tx, ty, lw - 1, lh); place(tx + (1 << (lw - 1)), ty, lw - 1, lh); }
         else { place(tx, ty, lw, lh - 1); place(tx, ty + (1 << (lh - 1)), lw, lh - 1); }
@@ -1556,7 +1556,8 @@ function roadsToLevel(lines, opts = {}) {
       }
       if (!fail) chosen = { leaves, out: leaves.reduce((s, t) => s + (runsFor(t.lw, t.lh).out.get(t.tx + ',' + t.ty) || 0), 0) };
     }
-    if (!chosen) { skipped += c.pieces.length; continue; }
+    if (!chosen) throw new Error('GDB L' + lvNr + ': кластер ' + c.cx + ',' + c.cy + ' не влез в заводские пределы (' +
+      maxLeaves + ' тайлов, ' + maxEls + ' элементов, S2 ' + maxS2 + ') даже без подписей');
     const tilesOf = chosen.leaves.filter(t => t.blob);
     // куски линий в тайлах: ключ тайла, номер элемента (его дал tileBlob) и
     // места точек на исходной линии

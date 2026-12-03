@@ -6,7 +6,11 @@
 
 SDPATH="${1:-${0%/*}}"
 OUT="${SDPATH}/var/ndr"
-mkdir -p "${SDPATH}/var" "${OUT}"
+# `mkdir -p` на машине падает на «/mnt: Function not implemented», `sync`
+# нет (tools/tmpprobe, трасса 03.12) — каталоги по одному, sync пустой
+mkd() { [ -d "$1" ] || mkdir "$1"; }
+type sync >/dev/null 2>&1 || sync() { :; }
+mkd "${SDPATH}/var"; mkd "${OUT}"
 echo started > "${SDPATH}/.started"
 rm -f "${SDPATH}/.done" "${SDPATH}/.syslog"
 
@@ -69,12 +73,12 @@ for i in 1 2 3 ; do
 done
 guard 15 "${OUT}/hbp_listing.txt" ls -laR /HBpersistence/
 # дампы падений (core), архив ошибок и журналы irc (Exception, MAPINFO) — копия
-mkdir -p "${OUT}/hbp_syslog"
+mkd "${OUT}/hbp_syslog"
 guard 30 "${OUT}/hbp_syslog_copy.txt" cp -R /HBpersistence/syslog/. "${OUT}/hbp_syslog/"
 
 # --- описатель базы и нав-персистентность (флеш, не /mnt/nav — безопасно) ---
 guard 10 "${OUT}/hbp_navi_listing.txt" ls -laR /HBpersistence/navi
-mkdir -p "${OUT}/hbp_navi"
+mkd "${OUT}/hbp_navi"
 guard 15 "${OUT}/hbp_copy.txt" cp -R /HBpersistence/navi "${OUT}/hbp_navi/"
 for f in /HBpersistence/navi/db/acios_db.ini /HBpersistence/navi/acios_db.ini /mnt/lvm/acios_db.ini /mnt/efs-persist/acios_db.ini ; do
   [ -f "$f" ] && { echo "=== $f ===" >> "${OUT}/acios_db.txt"; cat "$f" >> "${OUT}/acios_db.txt"; echo >> "${OUT}/acios_db.txt"; }
@@ -90,10 +94,10 @@ for d in /HBpersistence/lvm /HBpersistence/lvm.checkpoints /HBpersistence/lvm/ch
   echo "=== $d ===" >> "${OUT}/lvm_checkpoints.txt"
   ls -laR "$d" >> "${OUT}/lvm_checkpoints.txt" 2>&1
 done
-mkdir -p "${OUT}/lvm_copy"
+mkd "${OUT}/lvm_copy"
 cp -R /HBpersistence/lvm "${OUT}/lvm_copy/" 2>/dev/null
 # база сохраняемых значений и адресная книга (только копии, 13.11)
-mkdir -p "${OUT}/hbp_pst"
+mkd "${OUT}/hbp_pst"
 for f in /HBpersistence/DataPST.db /HBpersistence/DataPST.copy /HBpersistence/sqlite.xml /HBpersistence/addressbook.* /HBpersistence/oadb.* ; do
   [ -f "$f" ] && guard 15 "${OUT}/hbp_pst_copy.txt" cp "$f" "${OUT}/hbp_pst/"
 done

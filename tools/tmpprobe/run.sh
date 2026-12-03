@@ -13,11 +13,18 @@ SDPATH="${1:-${0%/*}}"
 # пропали при показанном «готово» — видеть, какие шаги прошли и куда писали.
 exec 2>>"${SDPATH}/.trace"
 set -x
-mkdir -p "${SDPATH}/var/tmpprobe"
+# 03.12 по трассе: `mkdir -p` на машине падает на первом же компоненте
+# («mkdir: /mnt: Function not implemented») и не создаёт ничего — отсюда
+# пропавший var/ 02.12. Каталоги — по одному, родитель уже есть. `sync` на
+# машине нет («sync: not found») — пустая замена, чтобы не сорить в трассе.
+mkd() { [ -d "$1" ] || mkdir "$1"; }
+type sync >/dev/null 2>&1 || sync() { :; }
+mkd "${SDPATH}/var"
+mkd "${SDPATH}/var/tmpprobe"
 n=1
 while [ -d "${SDPATH}/var/tmpprobe/run_$n" ] ; do n=$((n+1)) ; done
 OUT="${SDPATH}/var/tmpprobe/run_$n"
-mkdir -p "${OUT}"
+mkd "${OUT}"
 echo started > "${SDPATH}/.started"
 rm -f "${SDPATH}/.done"
 { echo "== SDPATH=$SDPATH OUT=$OUT pwd=$(pwd)"; ls -la "${SDPATH}" "${SDPATH}/var/tmpprobe"; mount; } >> "${SDPATH}/.trace" 2>&1
@@ -63,12 +70,12 @@ for p in hbp:/HBpersistence efspersist:/mnt/efs-persist persistence:/mnt/persist
   nm=${p%%:*}; d=${p#*:}
   guard 30 "${OUT}/ls_${nm}.txt" ls -laR "$d"
   guard 30 "${OUT}/du_${nm}.txt" du -k "$d"
-  mkdir -p "${OUT}/copy_${nm}"
+  mkd "${OUT}/copy_${nm}"
   guard 300 "${OUT}/copy_${nm}.log" cp -R "$d/." "${OUT}/copy_${nm}/"
 done
 # NOBSS — устройства, а не файлы: побайтно через cat, каждое под сторожем
 guard 15 "${OUT}/ls_dev_nvram.txt" ls -la /dev/nvram
-mkdir -p "${OUT}/nvram"
+mkd "${OUT}/nvram"
 for f in /dev/nvram/* ; do
   [ -e "$f" ] || continue
   b=${f##*/}
@@ -85,12 +92,12 @@ done
 # /dev/shmem — объекты общей памяти; копия читает их содержимое как файлы.
 for p in tmp:/tmp shmem:/dev/shmem var:/var ; do
   nm=${p%%:*}; d=${p#*:}
-  mkdir -p "${OUT}/copy_${nm}"
+  mkd "${OUT}/copy_${nm}"
   guard 60 "${OUT}/copy_${nm}.log" cp -R "$d/." "${OUT}/copy_${nm}/"
 done
 # /hbsystem — виртуальные файлы служб; на заклиненной машине чтение блокируется,
 # поэтому копируем только мелкие известные узлы, каждый под своим сторожем.
-mkdir -p "${OUT}/hbsystem_navi"
+mkd "${OUT}/hbsystem_navi"
 for f in dbglvl 0 g p ; do
   guard 5 "${OUT}/hbsystem_navi/$f.txt" cat "/hbsystem/multicore/navi/$f"
 done

@@ -317,6 +317,8 @@ function cluster(g, h, off, sz) {
 // Прежнее «+14 u16 m_size_daten» было ошибкой чтения: эти байты принадлежат
 // первому элементу (служебной рамке), а не заголовку.
 const TILE_HEAD = 10;
+// сырые байты строк подписей S2 тайла (off2 − off1)
+const s2Of = (b) => b.readUInt16BE(4) - b.readUInt16BE(2);
 
 function tileHeader(g, off, size) {
   const b = read(g, off, TILE_HEAD);
@@ -955,7 +957,7 @@ module.exports = {
   readElements, readRefTable, readBits, rawPoint, encodeLine, encodeLinePoints, encodeFrame, writeRaw,
   polyTriangles, encodePolygon, listFlags, FACE, readNames, encodeNames,
   openGdb, openBuffer, read, header, levelHead, locateTable, levelGrid, slotFor, cluster,
-  tileHeader, tilePoints, encodePoints, roundTrip, lonOfCell, latOfCell,
+  tileHeader, s2Of, tilePoints, encodePoints, roundTrip, lonOfCell, latOfCell,
   CELL_X, CELL_Y, TILE_HEAD, TABLE_AT, LEVEL_SHIFT_AT, FRAME_X0, FRAME_Y0, gridW, keyOrigin,
   cellOfLon, cellOfLat, lonOfCellL, latOfCellL, UNITS_PER_LON, UNITS_PER_LAT,
 };

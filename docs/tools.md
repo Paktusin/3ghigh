@@ -20,6 +20,11 @@ npm test           тесты разборщиков и сборщиков
 Части по отдельности: `npm run xac`, `npm run gdb`, `npm run lit`, `npm run xah`,
 `npm run roads`, `npm run sums`.
 
+Запрос области GDB (> 999 тайлов — отказ и вечный перезапрос, `FUN_08c9586c`):
+`node src/gdbarea.js out/cyprus --ref maps` — по уровням и окнам 2^k верхняя
+граница числа тайлов в окне, у нас против завода; та же проверка встроена в
+`npm run limits` (наибольшее окно с ≤ 999 тайлов не меньше заводского).
+
 Карту-починку описателя (`npm run fixacios`) больше не держим: описатель
 `acios_db.ini` пишет сам LVM, когда манифест `.pkg` переписан под состав набора
 (`npm run meta`, без `--keep-pkg`) — см. [device.md](device.md).

@@ -23,14 +23,19 @@ function Assert-Lf([string]$path) {
 }
 
 # 1. сохранить прошлые результаты пробы
+#    и трассу прошлого запуска (run.sh дописывает в .trace) — в один каталог logs
+$dst = Join-Path $repo ("logs\" + (Get-Date -Format 'yyyy-MM-dd-HHmm') + '-tmpprobe')
+if ((Test-Path "$V\var\tmpprobe") -or (Test-Path "$V\.trace")) { New-Item -ItemType Directory -Force $dst | Out-Null }
 if (Test-Path "$V\var\tmpprobe") {
-  $dst = Join-Path $repo ("logs\" + (Get-Date -Format 'yyyy-MM-dd-HHmm') + '-tmpprobe')
-  New-Item -ItemType Directory -Force $dst | Out-Null
   Copy-Item "$V\var\tmpprobe\*" $dst -Recurse -Force
   Write-Host "прошлые результаты -> $dst"
   Remove-Item "$V\var\tmpprobe" -Recurse -Force
 }
-Remove-Item "$V\.started", "$V\.done", "$V\.syslog" -Force -ErrorAction SilentlyContinue
+if (Test-Path "$V\.trace") {
+  Copy-Item "$V\.trace" $dst -Force
+  Write-Host "прошлая трасса -> $dst"
+}
+Remove-Item "$V\.started", "$V\.done", "$V\.syslog", "$V\.trace" -Force -ErrorAction SilentlyContinue
 
 # 2. run.sh и зашифрованный copie_scr.sh (из общего entry.sh проб)
 $run = Join-Path $repo 'tools\tmpprobe\run.sh'

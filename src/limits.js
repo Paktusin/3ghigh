@@ -13,6 +13,8 @@ const fldb = require('./fldb');
 const xac = require('./xac');
 const xg = require('./xacgraph');
 const gm = require('./gdb');
+const ga = require('./gdbarea');
+const GF = require('./gdbfactory');
 const KS = require('./litkeys');
 const litpoi = require('./litpoi');
 const D = require('./litdict');
@@ -20,8 +22,10 @@ const { findContainer } = require('./setcheck');
 
 const rows = [];
 // строка таблицы: max — заводской максимум (null — не замерено), our — наш замер
-const row = (part, fac, max, our, note) => rows.push({ part, fac, max, our, note });
-const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// (число или готовый текст); over — свой вердикт, по умолчанию our > max
+const row = (part, fac, max, our, note, over = max === null ? null : our > max) =>
+  rows.push({ part, fac, our, note, over });
+const fmt = (n) => (typeof n === 'string' ? n : String(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 const top = (a) => a.reduce((m, v) => Math.max(m, v), 0);
 
@@ -77,7 +81,7 @@ function gdbRows(root) {
   const buf = fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((x) => /\.gdb$/i.test(x))));
   const g = gm.openBuffer(buf, null), h = gm.header(g);
   const L = h.levels.map((lv) => {
-    const r = { perCluster: 0, els: 0, size: 0, pts: 0, poly: [] };
+    const r = { perCluster: 0, els: 0, size: 0, pts: 0, s2: 0, poly: [], tiles: [] };
     const gr = gm.levelGrid(g, h, lv);
     if (!gr) return r;
     const offs = new Map();
@@ -86,10 +90,13 @@ function gdbRows(root) {
       const cl = gm.cluster(g, h, off, sz);
       r.perCluster = Math.max(r.perCluster, cl.tiles.length);
       for (const t of cl.tiles) {
+        r.tiles.push({ x: t.x, y: t.y, lw: t.lw, lh: t.lh });   // для запроса области
         if (!t.size) continue;
         r.size = Math.max(r.size, t.size);
+        const blob = gm.read(g, t.off, t.size);
+        r.s2 = Math.max(r.s2, gm.s2Of(blob));
         // байт +9 записи тайла — ширина координаты, +10 — прямой путь точек
-        const els = gm.readElements(gm.read(g, t.off, t.size), { W: t.attr, simple: t.b10 === 1 }).els;
+        const els = gm.readElements(blob, { W: t.attr, simple: t.b10 === 1 }).els;
         r.els = Math.max(r.els, els.length);
         r.pts = Math.max(r.pts, els.reduce((s, e) => s + e.n, 0));
         for (const e of els) if (e.type === 0 && e.cls !== 16) r.poly.push(e.n);   // 16 — рамка тайла
@@ -97,14 +104,25 @@ function gdbRows(root) {
     }
     return r;
   });
-  [1145, 115, 315, 111, 29].forEach((m, i) => row('GDB: тайлов на кластер L' + i, fmt(m), m, L[i].perCluster));
-  [927, 1143, 1445, 1341, 1010].forEach((m, i) => row('GDB: элементов в тайле L' + (i + 1), fmt(m), m, L[i + 1].els));
+  // заводские максимумы по всем 12 уровням — src/gdbfactory.js (их же берёт генератор)
+  const lvs = L.map((_, i) => i);
+  for (const i of lvs) row('GDB: тайлов на кластер L' + i, fmt(GF.PER_CLUSTER[i]), GF.PER_CLUSTER[i], L[i].perCluster);
+  for (const i of lvs) row('GDB: элементов в тайле L' + i, fmt(GF.ELS[i]), GF.ELS[i], L[i].els);
+  for (const i of lvs) row('GDB: сырые строки S2 в тайле L' + i + ', б', fmt(GF.S2[i]), GF.S2[i], L[i].s2);
   row('GDB: точек в многоугольнике', '1 764 (этим счётом)', 1764, top(L.map((x) => top(x.poly))),
       'медиана L0 ' + med(L[0].poly) + ', L1 ' + med(L[1].poly));
   [59816, 37812, 38106, 38513].forEach((m, i) => row('GDB: тайл L' + i + ', б', fmt(m) + ' (u16 — 64 КБ)', m, L[i].size));
   [27714, 11421, 11096].forEach((m, i) => row('GDB: точек в тайле L' + i, fmt(m), m, L[i].pts));
-  row('GDB: запрос области, контейнеров', '999 (`FUN_08c9586c`)', null, null,
-      'зависит от площади запроса на экране — она не установлена');
+  // запрос области (FUN_08c9586c): > 999 тайлов в рамке — отказ и вечный
+  // перезапрос. Площадь рамки из кода не установлена, поэтому сравнение по
+  // окнам 2^k (src/gdbarea.js): наибольшее окно, в котором в любом положении
+  // ≤ 999 тайлов, у нас должно быть не меньше заводского (GF.AREA_K).
+  const pw = (k) => (k === Infinity ? 'весь уровень' : '2^' + k);
+  for (const i of lvs) {
+    const k = ga.maxSafeK(ga.levelProfile(L[i].tiles)), f = GF.AREA_K[i];
+    row('GDB: запрос области L' + i + ', окно с ≤ ' + ga.LIMIT + ' тайлов', pw(f) + ' (`0x08c95cd8`)', null, pw(k),
+        'тайлов ' + fmt(L[i].tiles.length), k < f);
+  }
   // каталог таблиц ссылок: шапка +577 число, +581 смещение; запись {u32 смещение, u32 размер}
   const n = buf.readUInt32BE(577), at = buf.readUInt32BE(581), sz = [], l0 = [];
   for (let b = 0; b < n; b++) {
@@ -164,10 +182,9 @@ if (require.main === module) {
   console.log('|---|---|---|---|');
   let bad = 0;
   for (const r of rows) {
-    const over = r.max !== null && r.our > r.max;
-    if (over) bad++;
+    if (r.over) bad++;
     const our = (r.our === null ? 'не замерено' : fmt(r.our)) + (r.note ? ' (' + r.note + ')' : '');
-    console.log('| ' + r.part + ' | ' + r.fac + ' | ' + our + ' | ' + (r.max === null ? '—' : over ? 'ПРЕВЫШЕНИЕ' : 'ок') + ' |');
+    console.log('| ' + r.part + ' | ' + r.fac + ' | ' + our + ' | ' + (r.over === null ? '—' : r.over ? 'ПРЕВЫШЕНИЕ' : 'ок') + ' |');
   }
   console.log('\n' + (bad ? 'ВЫХОД ЗА ЗАВОДСКОЙ МАКСИМУМ: ' + bad : 'в пределах завода') +
               ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' с)');

@@ -124,14 +124,28 @@ test('дома: короткая форма 0x203 как у завода', () =>
   assert.deepEqual(A.houseValues(new Set([15, 91, 93, 95])), [60, 182, 2]); // вид 2: нечётные
 });
 
+// 300 заправок (слой 4) и по точке в каждом другом слое: пустой слой сборка
+// не пишет (у завода их нет, docs/decisions/lit.md №29)
+let LAYER_CATS;                     // слой → первая его категория; заводской LIT разбираем один раз
+const everyLayer = () => {
+  if (!LAYER_CATS) {
+    LAYER_CATS = new Map();
+    for (const [cat, li] of Object.entries(CL.factoryParts(FACTORY).t2l)) if (!LAYER_CATS.has(li)) LAYER_CATS.set(li, +cat);
+  }
+  const ps = pois(300);
+  for (const [li, cat] of LAYER_CATS) if (li !== 4) ps.push({ x: 2318400 + li * 900, y: 3840000, name: 'LAYER ' + li, cat });
+  return ps;
+};
+
 test('с заводскими частями: таблицы, заголовок POI и языки корня', { skip: !haveMaps }, () => {
-  const r = CL.build(pois(300), { template: CL.template(LIT), addr: model(), factory: FACTORY, cap: 1500 });
+  const ps = everyLayer();
+  const r = CL.build(ps, { template: CL.template(LIT), addr: model(), factory: FACTORY, cap: 1500 });
   assert.equal(r.poiHeader, 31);
   // слои как у завода: 10 деревьев, заправки (тип 56) — в слое 4 (порог 49 000)
   assert.equal(r.layers.length, 10);
   assert.equal(r.layers[4].count, 300);
-  assert.ok(r.layers.filter((l) => l.idx !== 4).every((l) => l.count === 0 && !l.leaves.length));
-  const rep = CL.verify(r.buf, r, pois(300));
+  assert.ok(r.layers.filter((l) => l.idx !== 4).every((l) => l.count === 1));
+  const rep = CL.verify(r.buf, r, ps);
   assert.equal(rep.poiPath, true, 'корень 0x4a -> 0x20 -> 0x21');
   assert.equal(rep.addr.cities.length, 60);
   assert.ok(!rep.bad);
@@ -144,8 +158,9 @@ test('названия страны из XAC: «КИПР» ведёт к стр�
   const xn = require('./xac').countryNames(xah, 113);
   assert.equal(xn[26], 'КИПР');
   assert.equal(xn[1], 'ZYPERN');
-  const r = CL.build(pois(300), { template: CL.template(LIT), addr: model(), factory: FACTORY, cap: 1500, xah });
-  const rep = CL.verify(r.buf, r, pois(300));
+  const ps = everyLayer();
+  const r = CL.build(ps, { template: CL.template(LIT), addr: model(), factory: FACTORY, cap: 1500, xah });
+  const rep = CL.verify(r.buf, r, ps);
   assert.ok(rep.emul.byName.includes('КИПР'));
   assert.deepEqual(rep.emul.nameBad, []);
   assert.ok(!rep.bad);
