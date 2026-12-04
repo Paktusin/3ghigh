@@ -60,6 +60,11 @@ pidin -p MMI3GApplication fds > "${OUT}/fds_mmi3gapp.txt" 2>&1
 guard 15 "${OUT}/df.txt" df -k
 sync
 
+# Повторные снимки журнала в фоне, 18 раз по 20 с (6 мин): 04.12 образ висит
+# на 13 %, затем на 24 %, и через ~5 мин MMI перезагружается — видеть, что
+# навигация пишет в журнал по ходу зависания. Только чтение (sloginfo).
+( i=1; while [ $i -le 18 ]; do sleep 20; sloginfo > "${OUT}/syslog_t$i.txt" 2>&1; sync; i=$((i+1)); done ) &
+
 # ---------- постоянное состояние вне SSD — главное, первым ----------
 # Что переживает снос раздела навигации и замену диска: флеш /HBpersistence
 # (navi/nobss/AUDIMMI3G.swap, lvm, DataPST.db, syslog, core), /mnt/efs-persist,
