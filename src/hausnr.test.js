@@ -196,3 +196,18 @@ test('писатель: невозможное отвергается не мо�
     refs: [{ block: 0, rec: 1 }] }]] }), /без номеров/);
   assert.throws(() => hn.buildSection({ rows: [null, { redirect: 3 }] }), /вперёд/);
 });
+
+// Область данных — с кратного 4 смещения, как у завода (+0x28 кратно 4 у
+// 285/285 тайлов). Индекс — по 3 байта на запись, поэтому без добивки
+// смещение данных было бы любым (docs/boot.md, «Зависание на 13 %»).
+test('писатель: область данных с кратного 4 смещения при любом числе имён', () => {
+  for (let n = 1; n <= 8; n++) {
+    const rows = Array.from({ length: n }, (_, i) => (i % 2 ? null : [{ left: [i + 1, i + 1], right: null, refs: [{ block: 0, rec: i }] }]));
+    const sec = hn.buildSection({ rows });
+    const h = header(sec);
+    assert.strictEqual(sec.readUInt32BE(0x28) % 4, 0, `+0x28 при ${n} именах`);
+    assert.strictEqual(sec.length % 4, 0);
+    assert.strictEqual(at(sec, h, n), h.data.len, 'замыкающая равна длине данных');
+    for (let i = 0; i < n; i += 2) assert.deepStrictEqual(hn.housesOf(sec, i, h).rows[0].left, [i + 1, i + 1]);
+  }
+});

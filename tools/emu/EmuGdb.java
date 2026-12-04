@@ -51,7 +51,7 @@ public class EmuGdb extends GhidraScript {
   @Override
   public void run() throws Exception {
     String[] a = getScriptArgs();
-    String[] fs = a[0].split(",");
+    String[] fs = a[0].split("[,+]");
     files = new RandomAccessFile[fs.length]; fstart = new long[fs.length];
     for (int i = 0; i < fs.length; i++) { files[i] = new RandomAccessFile(fs[i], "r"); fstart[i] = flen; flen += files[i].length(); }
     long entry = Long.parseLong(a[1], 16);
@@ -123,6 +123,7 @@ public class EmuGdb extends GhidraScript {
       if (hook(pc)) continue;
       String n = ext.get(pc);
       if (n != null) { if (!libc(n)) { unknown.merge(n, 1, Integer::sum); ret(0); } continue; }
+      if (misaligned(pc)) return -3;
       if (!emu.step(monitor)) { println("ОШИБКА " + where + " на 0x" + Long.toHexString(pc) + ": " + emu.getLastError()); return -1; }
       steps++;
     }
@@ -189,6 +190,82 @@ public class EmuGdb extends GhidraScript {
   }
 
   boolean hook(long pc) throws Exception { return false; } // подмены наследников (EmuXac)
+
+  // Ловушка выравнивания SH-4. SLEIGH читает память с любого адреса, а SH-4 на
+  // mov.w с нечётного и mov.l с некратного 4 бросает исключение — на машине это
+  // SIGBUS (дамп 04.12: xac_get_names_of_vector, 0x0827467e, docs/boot.md).
+  // Перед шагом разбираем команду (и команду слота задержки: SLEIGH исполняет её
+  // вместе с переходом) и сверяем адрес обращения с размером.
+  int sigbus = 0;
+  String sigbusAt = null;
+  boolean misaligned(long pc) throws Exception {
+    int op = op16(pc);
+    if (check(pc, op)) return true;
+    if (delayed(op) && check(pc + 2, op16(pc + 2))) return true;
+    return false;
+  }
+  int op16(long a) { byte[] b = emu.readMemory(toAddr(a), 2); return (b[0] & 0xff) | (b[1] & 0xff) << 8; }
+  static boolean delayed(int op) {
+    int hi = op >>> 12, lo8 = op & 0xff;
+    if (hi == 0xA || hi == 0xB) return true;                         // bra, bsr
+    if ((op & 0xFF00) == 0x8D00 || (op & 0xFF00) == 0x8F00) return true; // bt/s, bf/s
+    if (hi == 0x4 && (lo8 == 0x2B || lo8 == 0x0B)) return true;      // jmp, jsr
+    if (hi == 0x0 && (lo8 == 0x23 || lo8 == 0x03)) return true;      // braf, bsrf
+    return op == 0x000B || op == 0x002B;                              // rts, rte
+  }
+  long R(int i) { return r("r" + i); }
+  // → true, если команда обращается к памяти по невыровненному адресу
+  boolean check(long pc, int op) throws Exception {
+    int hi = op >>> 12, n = (op >> 8) & 15, m = (op >> 4) & 15, lo = op & 15;
+    long a = -1; int sz = 0;
+    switch (hi) {
+      case 0x0:
+        if (lo >= 4 && lo <= 6) { sz = 1 << (lo - 4); a = R(0) + R(n); }            // mov.x Rm,@(R0,Rn)
+        else if (lo >= 0xC && lo <= 0xE) { sz = 1 << (lo - 0xC); a = R(0) + R(m); } // mov.x @(R0,Rm),Rn
+        else if ((op & 0xFF) == 0xC3 || (op & 0xFF) == 0x63 || (op & 0xFF) == 0x73) { sz = 4; a = R(n); } // movca.l, movli.l, movco.l
+        else if (lo == 0xF) { sz = 4; if (R(m) % 4 != 0) a = R(m); else a = R(n); } // mac.l @Rm+,@Rn+
+        break;
+      case 0x1: sz = 4; a = R(n) + lo * 4L; break;                                   // mov.l Rm,@(d,Rn)
+      case 0x2:
+        if (lo <= 2) { sz = 1 << lo; a = R(n); }                                     // mov.x Rm,@Rn
+        else if (lo >= 4 && lo <= 6) { sz = 1 << (lo - 4); a = R(n) - sz; }         // mov.x Rm,@-Rn
+        break;
+      case 0x4:
+        if (lo == 6 || lo == 7) { sz = 4; a = R(n); }                                // lds.l/ldc.l @Rm+
+        else if (lo == 2 || lo == 3) { sz = 4; a = R(n) - 4; }                       // sts.l/stc.l @-Rn
+        else if (lo == 0xF) { sz = 2; if (R(m) % 2 != 0) a = R(m); else a = R(n); }  // mac.w
+        break;
+      case 0x5: sz = 4; a = R(m) + lo * 4L; break;                                   // mov.l @(d,Rm),Rn
+      case 0x6:
+        if (lo <= 2) { sz = 1 << lo; a = R(m); }                                     // mov.x @Rm,Rn
+        else if (lo >= 4 && lo <= 6) { sz = 1 << (lo - 4); a = R(m); }              // mov.x @Rm+,Rn
+        break;
+      case 0x8:
+        if (n == 1) { sz = 2; a = R(m) + lo * 2L; }                                  // mov.w R0,@(d,Rn)
+        else if (n == 5) { sz = 2; a = R(m) + lo * 2L; }                             // mov.w @(d,Rm),R0
+        break;
+      case 0xC:
+        if (n == 1 || n == 5) { sz = 2; a = r("gbr") + (op & 0xff) * 2L; }
+        else if (n == 2 || n == 6) { sz = 4; a = r("gbr") + (op & 0xff) * 4L; }
+        break;
+      case 0xF: {
+        boolean dbl = false;
+        try { dbl = ((r("fpscr") >> 20) & 1) != 0; } catch (Exception e) { }
+        int fs = dbl ? 8 : 4;
+        if (lo == 6 || lo == 8 || lo == 9) { sz = fs; a = lo == 6 ? R(0) + R(m) : R(m); }
+        else if (lo == 7 || lo == 0xA) { sz = fs; a = lo == 7 ? R(0) + R(n) : R(n); }
+        else if (lo == 0xB) { sz = fs; a = R(n) - fs; }
+        break;
+      }
+      default: break;
+    }
+    a &= 0xffffffffL;
+    if (sz <= 1 || a < 0 || a % sz == 0) return false;
+    sigbus++;
+    sigbusAt = String.format("SIGBUS %s: pc=0x%x op=%04x адрес 0x%x размер %d (pr=0x%x)", where, pc, op, a, sz, r("pr"));
+    println(sigbusAt);
+    return true;
+  }
 
   boolean libc(String n) throws Exception {
     if (n.matches("__mov(str|mem)SI\\d+(_i4)?")) { // копия N байт из r5 в r4

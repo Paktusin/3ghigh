@@ -315,3 +315,34 @@ test('.ort: таблица родителей, FBBx и пары — по зав�
   assert.equal(all.err, null);
   assert.deepEqual(all.names, names);
 });
+
+// Каждая область раздела — с кратного 4 смещения, как у завода (+0x34, +0x40,
+// +0x50, +0x5c кратны 4 у 289/289 заводских тайловых разделов). Невыровненная
+// область ссылок валит прошивку: SIGBUS в xac_get_names_of_vector (дамп 04.12,
+// docs/boot.md, «Зависание на 13 %»). Перебираем число имён и длину имён,
+// чтобы длины слов на имя и потока давали все остатки от деления на 4.
+test('раздел: смещения областей кратны 4 при любых длинах, читается обратно', () => {
+  for (let n = 1; n <= 9; n++) for (let len = 1; len <= 4; len++) {
+    const names = Array.from({ length: n }, (_, i) => 'N' + 'X'.repeat(len) + String.fromCharCode(65 + i));
+    const refs = names.map((_, i) => (i % 2 ? null : [{ block: i % 3, recs: [i + 1] }]));
+    const b = ze.buildSection({ names, version: 2, label: 'ZE-NAMEN', refs, blocks: 3 });
+    for (const o of [0x1c, 0x28, 0x34, 0x40, 0x50, 0x5c])
+      assert.strictEqual(b.readUInt32BE(o) % 4, 0, `+0x${o.toString(16)} при ${n} именах длины ${len}`);
+    assert.strictEqual(b.length % 4, 0);
+    const h = ze.header(b);
+    const all = ze.allNames(b, h);
+    assert.strictEqual(all.err, null);
+    assert.deepStrictEqual(all.names.map((x) => (typeof x === "string" ? x : x.text)), names);
+    const r = ze.refGroups(b, h);
+    assert.strictEqual(r.err, null);
+    assert.strictEqual(r.end, r.len, 'область ссылок съедена ровно');
+  }
+});
+
+test('.ort: таблица токенов с кратного 4 смещения при нечётном числе имён', () => {
+  for (const n of [1, 2, 3, 5]) {
+    const names = Array.from({ length: n }, (_, i) => 'TOWN' + String.fromCharCode(65 + i));
+    const b = ze.buildSection({ names, ort: { parents: names.map(() => 0x3fffff), parts: Buffer.from([0x46, 0x09]) } });
+    for (const o of [0x34, 0x40, 0x4c, 0x54, 0x60]) assert.strictEqual(b.readUInt32BE(o) % 4, 0, `+0x${o.toString(16)} при ${n} именах`);
+  }
+});

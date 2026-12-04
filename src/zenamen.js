@@ -541,11 +541,17 @@ function buildSection(spec) {
     ort.parts.copy(parts);
   }
 
+  // Каждая область начинается с кратного 4 смещения, как у завода: после слов
+  // на имя добивка 0 или 2 байта (+0x34 кратно 4 у 289/289 тайловых разделов и
+  // 45/45 `.ort`), перед областью ссылок — 0…3 (+0x50 кратно 4 у 289/289).
+  // Не вкус кодировщика: `xac_get_names_of_vector` (FUN_08274558, 0x0827467e)
+  // читает шапки групп области ссылок через mov.w/mov.l, и SH-4 на
+  // невыровненном адресе бросает SIGBUS — дамп с машины 04.12, docs/boot.md.
   const idxOff = ort ? 0x68 : HEAD;
   const perOff = idxOff + keyCount * REC;
-  const tokOff = perOff + words.length;
+  const tokOff = a4(perOff + words.length);
   const strOff = tokOff + tokTab.length;
-  const refOff = strOff + stream.length;
+  const refOff = a4(strOff + stream.length);
   let tailOff = refOff + (r ? r.area.length : 0);
   let parOff = 0, tagOff = 0;
   if (ort) {

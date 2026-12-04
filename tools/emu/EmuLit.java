@@ -90,6 +90,7 @@ public class EmuLit extends EmuXac {
     long st0 = steps;
     rc = call(0x08cf4014L, limit, FLIT, FXAC);
     println("CXacDb (0x08cf4014): r0=0x" + Long.toHexString(rc) + ", шагов " + (steps - st0) + ", проверок " + asserts);
+    println("ИТОГ: lit_open статус " + get32(st) + ", CXacDb r0=0x" + Long.toHexString(rc) + ", SIGBUS " + sigbus + ", проверок " + asserts);
     for (var e : unknown.entrySet()) println("незнакомая внешняя " + e.getKey() + " ×" + e.getValue());
     emu.dispose();
   }

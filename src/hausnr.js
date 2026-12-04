@@ -318,7 +318,12 @@ function buildSection(spec) {
   const data = Buffer.concat(parts);
   const idx = buildIndex(offsets);
   const head = 48;
-  const out = Buffer.alloc(Math.ceil((head + idx.length + data.length) / 4) * 4);
+  // Область данных — с кратного 4 смещения, как у завода (+0x28 кратно 4 у
+  // 285/285 тайлов, добивка после индекса 0…3 байта). То же правило, что в
+  // zenamen.js: SH-4 падает на невыровненном mov.w/mov.l (docs/boot.md,
+  // «Зависание на 13 %»).
+  const dataOff = Math.ceil((head + idx.length) / 4) * 4;
+  const out = Buffer.alloc(Math.ceil((dataOff + data.length) / 4) * 4);
   out.write((spec.label || 'HAUSNUMMERN').padEnd(16, ' '), 0, 16, 'latin1');
   out.writeUInt32BE(out.length - 20, 0x10);
   out.writeUInt32BE(0x00050000, 0x14);
@@ -333,10 +338,10 @@ function buildSection(spec) {
     for (const r of item) groups += (r.left ? 1 : 0) + (r.right ? 1 : 0);
   }
   out.writeUInt32BE(Math.max(1, groups), 0x24);
-  out.writeUInt32BE(head + idx.length, 0x28);
+  out.writeUInt32BE(dataOff, 0x28);
   out.writeUInt32BE(data.length, 0x2c);
   idx.copy(out, head);
-  data.copy(out, head + idx.length);
+  data.copy(out, dataOff);
   return out;
 }
 

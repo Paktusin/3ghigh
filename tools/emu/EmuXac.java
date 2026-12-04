@@ -125,8 +125,8 @@ public class EmuXac extends EmuGdb {
     put32(0x09a318d4L, LOGOBJ); put32(LOGOBJ, LOGVT);
     for (int i = 0; i < 64; i++) put32(LOGVT + 4L * i, LOGFN + 4L * i);
     mount(new java.io.File(a[0]));
-    if (a.length > 3) { String[] q = a[3].split(","); POS = new long[]{Math.round(Double.parseDouble(q[0]) * 72000), Math.round(Double.parseDouble(q[1]) * 40000000 / 360)}; }
-    for (String en : a[1].split(",")) { // вход[:арг:арг…] по очереди, состояние общее
+    if (a.length > 3) { String[] q = a[3].split("[,+]"); POS = new long[]{Math.round(Double.parseDouble(q[0]) * 72000), Math.round(Double.parseDouble(q[1]) * 40000000 / 360)}; }
+    for (String en : a[1].split("[,+]")) { // вход[:арг:арг…] по очереди, состояние общее
       String[] q = en.split(":"); long[] av = new long[q.length - 1];
       for (int i = 1; i < q.length; i++) av[i - 1] = Long.parseLong(q[i], 16);
       long st = steps, rc = call(Long.parseLong(q[0], 16), limit, av);

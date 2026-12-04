@@ -35,6 +35,7 @@ const litpoi = require('./litpoi');
 const litvm = require('./litvm');
 const ct = require('./cyptree');
 const gm = require('./gdb');
+const align = require('./align');
 
 // Разделы тайла и их места в записи XAC-STRUKTUR (84 байта на тайл).
 const REC = 84, REC_START = 24;
@@ -562,6 +563,12 @@ if (require.main === module) {
               (r.houses && (r.houses.bad || !r.houses.indexOk ||
                             r.houses.refs !== r.houses.inRefs)) ||
               (r.guide && (r.guide.err || r.guide.parsed !== r.guide.count)));
-  console.log(bad ? 'ЕСТЬ РАСХОЖДЕНИЯ' : 'расхождений нет');
+  // Выравнивание полей разделов XAC как у завода: невыровненная область ссылок
+  // ZE-NAMEN уронила машину 04.12 (SIGBUS, docs/boot.md, «Зависание на 13 %»).
+  const al = align.check(root);
+  for (const b of al.bad.slice(0, 10)) console.log('  ВЫРАВНИВАНИЕ ' + b);
+  console.log('выравнивание полей XAC как у завода: файлов ' + al.files + ', нарушений ' + al.bad.length);
+  const bad2 = bad || al.bad.length > 0;
+  console.log(bad2 ? 'ЕСТЬ РАСХОЖДЕНИЯ' : 'расхождений нет');
   process.exit(bad ? 1 : 0);
 }
