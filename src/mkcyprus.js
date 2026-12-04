@@ -98,7 +98,7 @@ function mkcyprus(outDir, opt) {
   log('=== XAC: свой контейнер ===');
   const xacSrc = fs.readdirSync(path.join(root, 'pkgdb', 'XAC')).find((f) => /\.db$/i.test(f));
   const x = mkxac({ root, roads: roadsFile, classes, places, pbf,
-                    houses: o.houses, code: o.code, log });
+                    houses: o.houses, code: o.code, tileNodes: o.tileNodes, log });
   out.components.push(component(outDir, 'XAC', xacSrc, x.container, root, log));
   out.xac = { blocks: x.blocks, nodes: x.nodes, edges: x.edges };
 
@@ -138,7 +138,11 @@ function mkcyprus(outDir, opt) {
   // ---- LIT: свой контейнер ----
   log('');
   log('=== LIT: свой контейнер ===');
-  const pois = cyppoi.collect(o.pbf || 'out/cyp/cyprus-latest.osm.pbf').map((q) => Object.assign({}, q, {
+  // o.noPoi — проверочный образ почти без точек (04.12: «только контур»): по
+  // одной точке на категорию — пустых слоёв LIT у завода нет, сверка их не пускает
+  const allPois = cyppoi.collect(o.pbf || 'out/cyp/cyprus-latest.osm.pbf');
+  const seenCat = new Set();
+  const pois = (o.noPoi ? allPois.filter((q) => !seenCat.has(q.cat) && seenCat.add(q.cat)) : allPois).map((q) => Object.assign({}, q, {
     x: Math.round(q.lon * 72000), y: Math.round(q.lat * cyptree.DEG),
   }));
   const litSrc = fs.readdirSync(path.join(root, 'pkgdb', 'LIT')).find((f) => /\.db$/i.test(f));
@@ -230,7 +234,7 @@ if (require.main === module) {
   const outDir = args[0];
   const flag = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
   if (!outDir || outDir.startsWith('--')) {
-    console.error('использование: node src/mkcyprus.js <каталог-выхода> [--roads ...] [--places ...] [--houses ...]');
+    console.error('использование: node src/mkcyprus.js <каталог-выхода> [--roads ...] [--places ...] [--houses ...] [--no-poi] [--tile-nodes N]');
     process.exit(2);
   }
   const places = flag('places', null);
@@ -242,6 +246,8 @@ if (require.main === module) {
     houses: fs.existsSync(houses) ? readHouses(houses) : null,
     pbf: houses,
     code: flag('code', 'CY00'),
+    noPoi: args.includes('--no-poi'),
+    tileNodes: +flag('tile-nodes', 0) || undefined,     // проверочные образы с малым графом
     log: (m) => console.log(m),
   });
   const total = r.components.reduce((a, c) => a + c.size, 0);
