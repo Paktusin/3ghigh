@@ -45,7 +45,64 @@ public class EmuGdb extends GhidraScript {
   void cstr(long a, String x) throws Exception { byte[] q = x.getBytes("latin1"); emu.writeMemory(toAddr(a), Arrays.copyOf(q, q.length + 1)); }
   Map<Long, Long> tls = new HashMap<>(); long tlsKeys = 0; // один поток
   Map<Long, Long> sizes = new HashMap<>();
-  long alloc(long n) { sizes.put(heap, n); long p = heap; heap += (n + 15) & ~15L; emu.writeMemory(toAddr(p), new byte[(int) Math.max(n, 1)]); return p; }
+  // За каждым блоком — запретная зона RED байт: запись в неё ловит overflow() (выход за блок кучи).
+  static final long RED = 16;
+  TreeMap<Long, Long> blk = new TreeMap<>();
+  long alloc(long n) { sizes.put(heap, n); blk.put(heap, n); long p = heap; heap += ((n + 15) & ~15L) + RED; emu.writeMemory(toAddr(p), new byte[(int) Math.max(n, 1)]); return p; }
+
+  // Ловушка выхода за блок кучи (05.12). Дамп 03.12: SIGSEGV в malloc libc (поток SEC,
+  // CGrammarConverter) — список свободных блоков испорчен раньше, чужой записью за конец блока
+  // (docs/boot.md, «Дамп 03.12»). На машине такая запись молча портит кучу; здесь — строка
+  // «ВЫХОД ЗА БЛОК». Адрес записи [a, a+sz) сверяется с ближайшим блоком снизу: попал за его
+  // конец, но не дальше запретной зоны — выход за блок.
+  int overflows = 0;
+  String overflowAt = null;
+  void wrote(long pc, long a, long sz, String how) {
+    if (a < 0x60000000L || a >= heap || sz <= 0) return;
+    var e = blk.floorEntry(a + sz - 1);
+    if (e == null) return;
+    long b = e.getKey(), n = e.getValue();
+    if (a + sz <= b + n || a >= b + ((n + 15) & ~15L) + RED) return;
+    overflows++;
+    overflowAt = String.format("ВЫХОД ЗА БЛОК %s: pc=0x%x %s адрес 0x%x размер %d, блок 0x%x размер %d (за концом на %d) (pr=0x%x)",
+        where, pc, how, a, sz, b, n, a + sz - (b + n), r("pr"));
+    if (overflows <= 20) println(overflowAt);
+  }
+  // Записи в память команды op (адрес и размер) — те же формы, что в check(), только запись
+  void stores(long pc, int op) throws Exception {
+    int hi = op >>> 12, n = (op >> 8) & 15, m = (op >> 4) & 15, lo = op & 15;
+    long a = -1; int sz = 0;
+    switch (hi) {
+      case 0x0:
+        if (lo >= 4 && lo <= 6) { sz = 1 << (lo - 4); a = R(0) + R(n); }            // mov.x Rm,@(R0,Rn)
+        else if ((op & 0xFF) == 0xC3 || (op & 0xFF) == 0x73) { sz = 4; a = R(n); }  // movca.l, movco.l
+        break;
+      case 0x1: sz = 4; a = R(n) + lo * 4L; break;                                   // mov.l Rm,@(d,Rn)
+      case 0x2:
+        if (lo <= 2) { sz = 1 << lo; a = R(n); }                                     // mov.x Rm,@Rn
+        else if (lo >= 4 && lo <= 6) { sz = 1 << (lo - 4); a = R(n) - sz; }         // mov.x Rm,@-Rn
+        break;
+      case 0x4: if (lo == 2 || lo == 3) { sz = 4; a = R(n) - 4; } break;              // sts.l/stc.l @-Rn
+      case 0x8:
+        if (n == 0) { sz = 1; a = R(m) + lo; }                                       // mov.b R0,@(d,Rn)
+        else if (n == 1) { sz = 2; a = R(m) + lo * 2L; }                             // mov.w R0,@(d,Rn)
+        break;
+      case 0xC:
+        if (n == 0) { sz = 1; a = r("gbr") + (op & 0xff); }
+        else if (n == 1) { sz = 2; a = r("gbr") + (op & 0xff) * 2L; }
+        else if (n == 2) { sz = 4; a = r("gbr") + (op & 0xff) * 4L; }
+        break;
+      case 0xF: {
+        boolean dbl = false;
+        try { dbl = ((r("fpscr") >> 20) & 1) != 0; } catch (Exception e) { }
+        int fs = dbl ? 8 : 4;
+        if (lo == 7) { sz = fs; a = R(0) + R(n); } else if (lo == 0xA) { sz = fs; a = R(n); } else if (lo == 0xB) { sz = fs; a = R(n) - fs; }
+        break;
+      }
+      default: break;
+    }
+    if (sz > 0) wrote(pc, a & 0xffffffffL, sz, String.format("op=%04x", op));
+  }
   void ret(long v) { w("r0", v); w("pc", r("pr")); }
 
   @Override
@@ -82,6 +139,7 @@ public class EmuGdb extends GhidraScript {
   // FUN_080b8f90(слот, задание, heap, объект) → прочитать, вызвать обработчик завершения 0x080b904c, вернуть 1.
   static final long TRAMP = 0x7ff10000L;
   long steps = 0;
+  long[] trailPc = new long[32]; // последние pc — печатаются при сбое шага
   Map<Long, long[]> jobs = new HashMap<>();
   Deque<long[]> tramp = new ArrayDeque<>();
   String where = "";
@@ -124,7 +182,14 @@ public class EmuGdb extends GhidraScript {
       String n = ext.get(pc);
       if (n != null) { if (!libc(n)) { unknown.merge(n, 1, Integer::sum); ret(0); } continue; }
       if (misaligned(pc)) return -3;
-      if (!emu.step(monitor)) { println("ОШИБКА " + where + " на 0x" + Long.toHexString(pc) + ": " + emu.getLastError()); return -1; }
+      { int op = op16(pc); stores(pc, op); if (delayed(op)) stores(pc + 2, op16(pc + 2)); }
+      trailPc[(int) (steps & 31)] = pc;
+      if (!emu.step(monitor)) {
+        println("ОШИБКА " + where + " на 0x" + Long.toHexString(pc) + ": " + emu.getLastError());
+        StringBuilder t = new StringBuilder("  последние pc:");
+        for (int i = 1; i <= 32; i++) { long p = trailPc[(int) ((steps + i) & 31)]; if (p != 0) t.append(' ').append(Long.toHexString(p)); }
+        println(t + " | pr=0x" + Long.toHexString(r("pr")));
+        return -1; }
       steps++;
     }
     println("ЛИМИТ шагов " + where + ", pc=0x" + Long.toHexString(r("pc")));
@@ -270,11 +335,12 @@ public class EmuGdb extends GhidraScript {
   boolean libc(String n) throws Exception {
     if (n.matches("__mov(str|mem)SI\\d+(_i4)?")) { // копия N байт из r5 в r4
       int k = Integer.parseInt(n.replaceAll("\\D*(\\d+).*", "$1"));
+      wrote(r("pr"), arg(0), k, n);
       emu.writeMemory(toAddr(arg(0)), emu.readMemory(toAddr(arg(1)), k)); ret(arg(0)); return true; }
     switch (n) {
-      case "strcpy": { String x = str(arg(1)); cstr(arg(0), x); ret(arg(0)); return true; }
-      case "strcat": { String x = str(arg(0)) + str(arg(1)); cstr(arg(0), x); ret(arg(0)); return true; }
-      case "strncpy": { String x = str(arg(1)); long k = arg(2); byte[] b = new byte[(int) k];
+      case "strcpy": { String x = str(arg(1)); wrote(r("pr"), arg(0), x.length() + 1, n); cstr(arg(0), x); ret(arg(0)); return true; }
+      case "strcat": { String x = str(arg(0)) + str(arg(1)); wrote(r("pr"), arg(0), x.length() + 1, n); cstr(arg(0), x); ret(arg(0)); return true; }
+      case "strncpy": { String x = str(arg(1)); long k = arg(2); byte[] b = new byte[(int) k]; wrote(r("pr"), arg(0), k, n);
         byte[] q = x.getBytes("latin1"); System.arraycopy(q, 0, b, 0, (int) Math.min(q.length, k)); emu.writeMemory(toAddr(arg(0)), b); ret(arg(0)); return true; }
       case "strncmp": { String x = str(arg(0)), y = str(arg(1)); int k = (int) arg(2);
         ret(x.substring(0, Math.min(k, x.length())).compareTo(y.substring(0, Math.min(k, y.length())))); return true; }
@@ -301,11 +367,11 @@ public class EmuGdb extends GhidraScript {
       case "pthread_getspecific": ret(tls.getOrDefault(arg(0), 0L)); return true;
       case "atexit": ret(0); return true;
       case "memcpy": case "memmove": {
-        long d = arg(0), s = arg(1), k = arg(2);
+        long d = arg(0), s = arg(1), k = arg(2); wrote(r("pr"), d, k, n);
         if (k > 0) emu.writeMemory(toAddr(d), emu.readMemory(toAddr(s), (int) k));
         ret(d); return true; }
       case "memset": {
-        long d = arg(0), c = arg(1), k = arg(2); byte[] b = new byte[(int) k]; Arrays.fill(b, (byte) c);
+        long d = arg(0), c = arg(1), k = arg(2); wrote(r("pr"), d, k, n); byte[] b = new byte[(int) k]; Arrays.fill(b, (byte) c);
         if (k > 0) emu.writeMemory(toAddr(d), b); ret(d); return true; }
       case "memcmp": {
         long p = arg(0), q = arg(1), k = arg(2); byte[] x = emu.readMemory(toAddr(p), (int) k), y = emu.readMemory(toAddr(q), (int) k);

@@ -465,7 +465,31 @@ public class EmuBoot extends EmuXac {
     long rcMain = runAll(limit);
     String st = "?";
     if (rcMain != -1 && rcMain != -3) { // состояние распознавания: cdm_get_cd_insert_state() 0x08e8be80
-      long s0 = steps; long v = call(0x08e8be80L, 5_000_000L); st = String.valueOf((int) v); println("cdm_get_cd_insert_state() = " + (int) v + " (" + (steps - s0) + " шагов)"); }
+      long s0 = steps; long v = call(0x08e8be80L, 5_000_000L); st = String.valueOf((int) v); println("cdm_get_cd_insert_state() = " + (int) v + " (" + (steps - s0) + " шагов)");
+      // проверка носителя из цикла mmi_most после «UpdateWait» (0x09392ea2): ≠ 0 → состояние 129 «CD ERROR»
+      long m = call(0x08e8bf60L, 5_000_000L); println("проверка носителя 0x08e8bf60 = " + (int) m);
+      // следующий шаг того же цикла (0x09392f14): геттер DBM 0x08ebcb6c(&[+4], &[+0x174], &[+0xf0]) структуры 0x09d22aa4,
+      // возврат — (short)*0x09d22b90; ноль → mmi_most кладёт −1 в +128
+      // структура прогресса, как её берёт mmi_most (0x09392fb0: геттер 0x08eb2664(obj+88)):
+      // +0 статус (0 → «Update???», 1 → «Update?»), +2 код (≠ 0 → «Update Error» и состояние 3)
+      long pr = alloc(0x40); call(0x08eb2664L, 5_000_000L, pr);
+      println(String.format("прогресс 0x08eb2664: статус %d, код %d, позиция %d / %d, в фазе %d / %d",
+          (short) get32(pr), (short) (get32(pr) >>> 16), get32(pr + 0x10), get32(pr + 0x14), get32(pr + 0x18), get32(pr + 0x1c)));
+      long o = alloc(12); for (int i = 0; i < 3; i++) put32(o + 4L * i, 0xdeadbeefL);
+      long g = call(0x08ebcb6cL, 5_000_000L, o, o + 4, o + 8);
+      println(String.format("геттер DBM 0x08ebcb6c = %d, [+4]=0x%x [+0x174]=0x%x [+0xf0]=0x%x", (short) g, get32(o), get32(o + 4), get32(o + 8)));
+      // NDL при старте (автомат LoaderTask FUN_08238080, docs/firmware.md «Автомат»): его шаг 0 ждёт статуса установки 3
+      // (выше — 3); шаг 1 — FUN_08236b50(Loader): итератор nav cd 1 через CDM (FUN_08236ab4 → перечисление FUN_082368f0),
+      // при холодном старте (Loader+0x14 == 0) → 0 → шаг 2 FUN_08236158: lit_open («LIT opened.»), CXacDb («XACDB opened.»), +4 = 2.
+      // Загрузчик и его куча — настоящим кодом (синглтон 0x08210bac, FUN_0823674c); сам поток LoaderTask не запускается.
+      long ld = call(0x08210bacL, 5_000_000L); call(0x0823674cL, 5_000_000L, ld);
+      long n1 = call(0x08236b50L, 50_000_000L, ld);
+      println(String.format("NDL шаг 1 FUN_08236b50 = %d, загрузчик 0x%x, куча 0x%x, +4=%d", (int) n1, ld, get32(ld + 0xc), get32(ld + 4)));
+      // Шаг 2 FUN_08236158 здесь не исполняется: он ждёт объект *0x09a32a80 (создаёт только поток «NDL» 0x082383f0
+      // вызовом 0x082383bc), а его чтения LIT идут заданием настоящей кучи (0x08cc468c → 0x080b8240 → метод +12),
+      // которого у подделки заданий EmuGdb нет (переход в 0, прогон 05.12). Сам шаг — lit_open и CXacDb на куче NDL —
+      // проверяет EmuLit (режим lwt) с перехватом чтения 0x08cc468c.
+    }
     for (var e : phaseSteps.entrySet()) println("фаза " + e.getKey() + " началась на шаге " + e.getValue());
     for (var e : unknown.entrySet()) println("незнакомая внешняя " + e.getKey() + " ×" + e.getValue());
     for (Th t : ths) println("поток " + t.name + ": шагов " + t.steps + (t.done ? ", завершён" : ""));

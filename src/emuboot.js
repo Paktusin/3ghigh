@@ -4,18 +4,20 @@
 //
 // Гоняет сценарии Ghidra (tools/emu/*.java, p-code SH-4 с ловушкой выравнивания
 // SH-4 — EmuGdb.misaligned) на клоне проекта fw/ghidra:
+//   0. EmuBoot — подъём базы при старте FUN_08eb280c(0): 7 фаз DBM с потоком CDM;
 //   1. EmuNames — open_database фазами DBM, тайл у машины в DBM
-//      (acdbm_prepare_start_fe) по положению в каждом тайле XAC и
-//      xac_get_names_of_vector (FUN_08274558) по блокам: путь, уронивший машину
+//      (acdbm_prepare_start_fe) по положению в каждом тайле XAC, объект ZF
+//      CRGXacMap, по блокам — проверка IPD и FUN_082b5474 → names_of_vector
+//      (FUN_08274558), как в главном цикле ZF: путь, уронивший машину
 //      04.12 (SIGBUS на невыровненной ZE-NAMEN, docs/boot.md, «Зависание на 13 %»);
-//   2. EmuLit — lit_open и CXacDb (0x08cf4014);
+//   2. EmuLit — куча NDL, lit_open, CXacDb (0x08cf4014) и openLit потока LIT (0x08f08408);
 //   3. EmuGdb — открытие тома GDB и обход тайлов: кластеры, где есть тайл,
 //      которого нет в других кластерах, плюс по два прочих на уровень.
 // Падает при SIGBUS, сбое открытия, незагруженном тайле XAC, проверке прошивки
 // (ассерте) вне списка известных артефактов обвязки и плохом тайле GDB.
 //
 // Ghidra: GHIDRA_HOME или C:/Users/paktus/tools/ghidra_12.1.4_PUBLIC.
-// Клон проекта (1,4 ГБ) — out/.ghidra-emu, делается один раз.
+// Клон проекта (1,4 ГБ) — out/ghidra-emu, делается один раз.
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -24,7 +26,7 @@ const fldb = require('./fldb');
 
 const ROOT = path.join(__dirname, '..');
 const GHIDRA = process.env.GHIDRA_HOME || 'C:/Users/paktus/tools/ghidra_12.1.4_PUBLIC';
-const PROJ = path.join(ROOT, 'out', '.ghidra-emu');
+const PROJ = path.join(ROOT, 'out', 'ghidra-emu');
 
 // Положение машины внутри каждого тайла XAC (долгота+широта), по одному на тайл.
 // Новый тайл без положения здесь даст «тайл не загружен» — добавить точку.
@@ -73,6 +75,7 @@ function common(name, lines, bad) {
   for (const l of lines) {
     if (/^SIGBUS/.test(l)) bad.push(`${name}: ${l}`);
     else if (/^ОШИБКА/.test(l)) bad.push(`${name}: ${l}`);
+    else if (/^ВЫХОД ЗА БЛОК/.test(l)) bad.push(`${name}: ${l}`); // запись за конец блока кучи (EmuGdb.wrote, дамп 03.12)
     else if (/^ЛИМИТ шагов/.test(l)) bad.push(`${name}: ${l}`);
     else if (/^ПРОВЕРКА/.test(l) && !ARTEFACTS.some((a) => a.test(l))) bad.push(`${name}: ${l}`);
   }
@@ -123,6 +126,20 @@ function main(root) {
   cloneProject();
   const bad = [];
 
+  // подъём базы при старте: FUN_08eb280c(0), 7 фаз DBM, потоки DBM и CDM (docs/boot.md)
+  console.log('EmuBoot: подъём базы DBM (7 фаз) с потоком CDM');
+  const bo = run('EmuBoot.java', [root, '8e87b04+8eb280c:0', '200000000', PLACES[0]]);
+  common('EmuBoot', bo, bad);
+  const bi = bo.find((l) => /^ИТОГ/.test(l));
+  if (bi) console.log('  ' + bi);
+  if (!bi || !/фаз 7\/7, SIGBUS 0, проверок 0,.*completed true, end true.*r0=0$/.test(bi)) bad.push(`EmuBoot: ${bi || 'нет итога'}`);
+  // шаги цикла mmi_most после «UpdateWait» (docs/boot.md): прогресс без «Update Error» (код 0, позиция = конец),
+  // нет «CD ERROR» (проверка носителя 0) и запроса носителя (геттер DBM 0); на заводе — так же
+  // шаг 1 NDL FUN_08236b50 = 0: объектов LIT/CXacDb в загрузчике нет — «открывать базы» (завод 05.12 — так же)
+  const after = [/^прогресс 0x08eb2664: статус 3, код 0, позиция (\d+) \/ \1,/, /^проверка носителя 0x08e8bf60 = 0$/, /^геттер DBM 0x08ebcb6c = 0,/,
+    /^NDL шаг 1 FUN_08236b50 = 0,/];
+  for (const re of after) if (!bo.some((l) => re.test(l))) bad.push(`EmuBoot: нет строки ${re}`);
+
   console.log('EmuNames: open_database, тайл у машины, имена векторов по блокам');
   const n = run('EmuNames.java', [root, '0', '120', '1', '5000000', PLACES.join('/')]);
   common('EmuNames', n, bad);
@@ -135,13 +152,23 @@ function main(root) {
   }
   for (const t of xacTiles(root)) if (!loaded.has(t)) bad.push(`EmuNames: тайл ${t} не загружен ни в одном положении (добавить точку в PLACES)`);
   if (!n.some((l) => /^ИТОГ: вызовов \d+, успешно [1-9]/.test(l))) bad.push('EmuNames: нет успешных вызовов');
+  // путь машины 04.12: FUN_08edd868 как из zf_most_trace_position → FUN_082b5474
+  if (!n.some((l) => /^путь ZF .*успешно [1-9]\d*, с названием [1-9]/.test(l))) bad.push('EmuNames: путь ZF не дал ни одного названия');
+  for (const l of n) if (/^(путь ZF|IPD), блок/.test(l)) bad.push(`EmuNames: ${l}`);
+  // объект CRGXacMap (0x09cafd0c) и xac_acdblib_init из первого вызова главного цикла ZF
+  if (!n.some((l) => /^CRGXacMap: объект 0x[1-9a-f][0-9a-f]*, xac_acdblib_init 0x1,/.test(l))) bad.push('EmuNames: CRGXacMap не создан или xac_acdblib_init не прошёл');
 
-  console.log('EmuLit: lit_open, CXacDb');
-  const li = run('EmuLit.java', [root, '30000000']);
+  console.log('EmuLit: куча NDL, lit_open, CXacDb, openLit потока LIT');
+  const li = run('EmuLit.java', [root, '30000000', 'lwt']);
   common('EmuLit', li, bad);
   const it = li.find((l) => /^ИТОГ/.test(l));
   if (it) console.log('  ' + it);
   if (!it || !/статус 0,/.test(it) || /r0=0x0,/.test(it)) bad.push(`EmuLit: ${it || 'нет итога'}`);
+  // поток LIT при старте: openLit 0x08f08408 (docs/boot.md, «Поток LIT»)
+  const ol = li.find((l) => /^openLit/.test(l));
+  if (ol) console.log('  ' + ol);
+  if (!ol || !/r0=0x1,.*SIGBUS 0$/.test(ol)) bad.push(`EmuLit: ${ol || 'openLit не дошёл'}`);
+  if (!li.some((l) => /CLwtPoiSearchManager::init Memory for \d+ Pois allocated/.test(l))) bad.push('EmuLit: CLwtPoiSearchManager::init не выделил память');
 
   console.log('EmuGdb: открытие тома и обход тайлов');
   const gdb = fs.readdirSync(path.join(root, 'pkgdb', 'GDB')).filter((f) => /\.gdb$/i.test(f));
