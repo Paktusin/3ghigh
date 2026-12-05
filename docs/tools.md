@@ -371,7 +371,10 @@ Headless-скрипт Ghidra: исполняет функцию `MMI3GApplicatio
 или подмены `memcpy`/`memset`/`str*cpy`/`strcat`/`__movstrSI*` за конец
 блока печатает «ВЫХОД ЗА БЛОК …» (первые 20) и считается в `overflows`; вызов
 не прерывается. Повод — дамп 03.12 (`docs/boot.md`, «Дамп 03.12»): падение в
-`malloc` на испорченной куче. `EmuLit` печатает счёт в строке «ИТОГ».
+`malloc` на испорченной куче. `free`/`delete` (`EmuGdb.freed`) переносят блок
+в `dead`; двойное освобождение, освобождение не начала блока и запись в
+освобождённый блок печатаются той же строкой «ВЫХОД ЗА БЛОК …» и идут в тот же
+счёт. `EmuLit` печатает в строке «ИТОГ» «ошибок кучи N, free M».
 
 Запуск: `analyzeHeadless <проект> p -process MMI3GApplication -noanalysis
 -readOnly -scriptPath tools/emu -postScript <скрипт> <аргументы>`; проект

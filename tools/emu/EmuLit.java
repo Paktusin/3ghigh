@@ -134,7 +134,7 @@ public class EmuLit extends EmuXac {
     println(String.format("openLit (0x08f08408): r0=0x%x, шагов %d, чтений LIT %d, проверок %d, SIGBUS %d", orc, steps - s1, reads - r1, asserts, sigbus));
     }
     rc = xrc;
-    println("ИТОГ: lit_open статус " + get32(st) + ", CXacDb r0=0x" + Long.toHexString(rc) + ", SIGBUS " + sigbus + ", выходов за блок " + overflows + ", проверок " + asserts);
+    println("ИТОГ: lit_open статус " + get32(st) + ", CXacDb r0=0x" + Long.toHexString(rc) + ", SIGBUS " + sigbus + ", ошибок кучи " + overflows + ", free " + frees + ", проверок " + asserts);
     for (var e : unknown.entrySet()) println("незнакомая внешняя " + e.getKey() + " ×" + e.getValue());
     emu.dispose();
   }

@@ -17,7 +17,8 @@ public class EmuGdb extends GhidraScript {
   EmulatorHelper emu;
   RandomAccessFile[] files; long[] fstart; // тома одного логического файла (.gdb, .gd2): сквозные смещения
   long flen;
-  long heap = 0x60000000L;
+  static final long HEAP0 = 0x60000000L; // начало кучи эмулятора
+  long heap = HEAP0;
   static final long STACK = 0x7f000000L, RET = 0x7ff00000L, OBJ = 0x50000000L;
   static final long LDOBJ = 0x5f200000L, LDVT = 0x5f200100L, LDFN = 0x5f300000L;
   static final long LOGOBJ = 0x5f000000L, LOGVT = 0x5f000100L, LOGFN = 0x5f100000L;
@@ -57,16 +58,34 @@ public class EmuGdb extends GhidraScript {
   // конец, но не дальше запретной зоны — выход за блок.
   int overflows = 0;
   String overflowAt = null;
+  // Освобождённые блоки (05.12): куча эмулятора адресов не переиспользует, поэтому запись в
+  // освобождённый блок и повторный free видны без ложных срабатываний. Те же последствия на
+  // машине — порча списка свободных блоков malloc.
+  TreeMap<Long, Long> dead = new TreeMap<>();
+  void heapErr(String s) { overflows++; overflowAt = s; if (overflows <= 20) println(s); }
+  int frees = 0;
+  void freed(long p) {
+    frees++;
+    if (p == 0) return;
+    Long n = blk.remove(p);
+    if (n != null) { dead.put(p, n); return; }
+    if (dead.containsKey(p)) heapErr(String.format("ВЫХОД ЗА БЛОК %s: двойное освобождение 0x%x (pr=0x%x)", where, p, r("pr")));
+    else if (p >= HEAP0 && p < heap) heapErr(String.format("ВЫХОД ЗА БЛОК %s: освобождение не начала блока 0x%x (pr=0x%x)", where, p, r("pr")));
+  }
   void wrote(long pc, long a, long sz, String how) {
-    if (a < 0x60000000L || a >= heap || sz <= 0) return;
+    if (a < HEAP0 || a >= heap || sz <= 0) return;
+    var d = dead.floorEntry(a + sz - 1);
+    if (d != null && a < d.getKey() + d.getValue()) {
+      heapErr(String.format("ВЫХОД ЗА БЛОК %s: запись в освобождённый блок pc=0x%x %s адрес 0x%x размер %d, блок 0x%x размер %d (pr=0x%x)",
+          where, pc, how, a, sz, d.getKey(), d.getValue(), r("pr")));
+      return;
+    }
     var e = blk.floorEntry(a + sz - 1);
     if (e == null) return;
     long b = e.getKey(), n = e.getValue();
     if (a + sz <= b + n || a >= b + ((n + 15) & ~15L) + RED) return;
-    overflows++;
-    overflowAt = String.format("ВЫХОД ЗА БЛОК %s: pc=0x%x %s адрес 0x%x размер %d, блок 0x%x размер %d (за концом на %d) (pr=0x%x)",
-        where, pc, how, a, sz, b, n, a + sz - (b + n), r("pr"));
-    if (overflows <= 20) println(overflowAt);
+    heapErr(String.format("ВЫХОД ЗА БЛОК %s: pc=0x%x %s адрес 0x%x размер %d, блок 0x%x размер %d (за концом на %d) (pr=0x%x)",
+        where, pc, how, a, sz, b, n, a + sz - (b + n), r("pr")));
   }
   // Записи в память команды op (адрес и размер) — те же формы, что в check(), только запись
   void stores(long pc, int op) throws Exception {
@@ -130,7 +149,7 @@ public class EmuGdb extends GhidraScript {
     println("открытие тома: r0=" + rc + " шагов " + steps + ", проверок " + asserts + ", чтений " + reads);
     if (a.length > 4) for (String ln : java.nio.file.Files.readAllLines(java.nio.file.Path.of(a[4]))) if (!ln.isBlank()) cells.add(ln.trim());
     if (a.length > 3) walk(Integer.parseInt(a[3]));
-    println("итого: проверок " + asserts + " (артефактов обвязки " + artefacts + "), чтений " + reads + ", шагов " + steps + ", куча " + (heap - 0x60000000L) + " б");
+    println("итого: проверок " + asserts + " (артефактов обвязки " + artefacts + "), чтений " + reads + ", шагов " + steps + ", куча " + (heap - HEAP0) + " б");
     for (var e : unknown.entrySet()) println("незнакомая внешняя " + e.getKey() + " ×" + e.getValue());
     emu.dispose();
   }
@@ -393,7 +412,7 @@ public class EmuGdb extends GhidraScript {
       case "pthread_once": { // (once, init): вызвать init один раз — здесь просто пометить
         long o = arg(0); if (get32(o) == 0) { put32(o, 1); w("pc", arg(1)); /* init вернётся в pr вызывающего */ return true; }
         ret(0); return true; }
-      case "free": case "__free": case "_ZdlPv": case "_ZdaPv": case "__builtin_delete": case "__builtin_vec_delete":
+      case "free": case "__free": case "_ZdlPv": case "_ZdaPv": case "__builtin_delete": case "__builtin_vec_delete": freed(arg(0)); ret(0); return true;
       case "pthread_mutex_lock": case "pthread_mutex_unlock": ret(0); return true;
     }
     return false;
